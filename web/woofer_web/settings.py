@@ -14,13 +14,27 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 
-load_dotenv(".env.dev")
+# Build paths inside the project: BASE_DIR / 'subdir'
+BASE_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = BASE_DIR.parent
+
+
+def load_local_env() -> None:
+    candidates = [
+        REPO_ROOT / ".env",
+        BASE_DIR / ".env",
+        REPO_ROOT / ".env.dev",
+        BASE_DIR / ".env.dev",
+    ]
+    for path in candidates:
+        if path.exists():
+            load_dotenv(path, override=False)
+
+
+load_local_env()
 
 WOOFER_API_BASE_URL = os.getenv("WOOFER_API_BASE_URL", "http://127.0.0.1:8000")
 WOOFER_DEV_USER = os.getenv("WOOFER_DEV_USER", "")
-
-# Build paths inside the project: BASE_DIR / 'subdir'
-BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 # Quick start development settings - unsuitable for production

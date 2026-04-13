@@ -20,6 +20,10 @@ class ApplyUrlApiTests(TestCase):
             location="LA",
             is_active=True,
             postal_code="90012",
+            adoption_process="Complete the form and schedule a meet-and-greet.",
+            adoption_url="https://example.com/adopt",
+            meet_pets="Meet pets on weekends.",
+            is_common_application_accepted=True,
         )
 
         self.pet = Pet.objects.create(
@@ -36,6 +40,8 @@ class ApplyUrlApiTests(TestCase):
             temperament_tags=[],
             apply_url="https://example.com/apply",
             apply_hint="Apply on org site",
+            adoption_fee="$150",
+            adoption_requirements=["Requires a yard"],
         )
 
         self.client = APIClient()
@@ -76,3 +82,5 @@ class ApplyUrlApiTests(TestCase):
         self.assertEqual(data["pet_id"], str(self.pet.pet_id))
         self.assertEqual(data["apply_url"], "https://example.com/apply")
         self.assertEqual(data["apply_hint"], "Apply on org site")
+        self.assertEqual(data["adoption"]["fee"], "$150")
+        self.assertEqual(data["adoption"]["requirements"], ["Requires a yard"])

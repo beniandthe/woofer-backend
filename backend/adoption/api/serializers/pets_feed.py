@@ -1,16 +1,20 @@
 from rest_framework import serializers
 from adoption.models import Pet
+from adoption.services.feed_card_presentation_service import FeedCardPresentationService
+from adoption.services.media_hygiene_service import MediaHygieneService
 from adoption.services.ranking_service import RankingService
 
 
 class PetFeedItemSerializer(serializers.ModelSerializer):
     pet_id = serializers.UUIDField(read_only=True)
+    photos = serializers.SerializerMethodField()
     organization = serializers.SerializerMethodField()
     why_shown = serializers.SerializerMethodField()
     is_interested = serializers.SerializerMethodField()
     interest_status = serializers.SerializerMethodField()
     apply_url = serializers.CharField(read_only=True)
     apply_hint = serializers.CharField(read_only=True)
+    display = serializers.SerializerMethodField()
     
     
     class Meta:
@@ -18,10 +22,12 @@ class PetFeedItemSerializer(serializers.ModelSerializer):
         fields = [
             "pet_id",
             "name",
+            "species",
             "age_group",
             "size",
             "photos",
             "ai_description",
+            "display",
             "temperament_tags",
             "organization",
             "why_shown",
@@ -30,6 +36,12 @@ class PetFeedItemSerializer(serializers.ModelSerializer):
             "apply_url",
             "apply_hint",
         ]
+
+    def get_photos(self, obj):
+        return MediaHygieneService.clean_photo_urls(getattr(obj, "photos", []) or [])
+
+    def get_display(self, obj):
+        return FeedCardPresentationService.build_for_pet(obj)
 
     
     def get_organization(self, obj):

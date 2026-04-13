@@ -1,4 +1,3 @@
-import os
 import requests
 from typing import Any, Dict, Optional
 from django.conf import settings
@@ -55,7 +54,7 @@ def _non_json_payload(*, text: str) -> Dict[str, Any]:
     }
 
 
-def api_get(path: str, token: Optional[str] = None, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def api_get(path: str, token: Optional[str] = None, params: Optional[Any] = None) -> Dict[str, Any]:
     url = f"{_base_url()}{path}"
     try:
         resp = requests.get(url, headers=_headers(token), params=params, timeout=10)
@@ -108,6 +107,24 @@ def api_put(path: str, json_body: dict, token: Optional[str] = None) -> Dict[str
         raise WooferAPIError(resp.status_code, payload)
 
     return payload  # expected envelope dict
+
+
+def api_delete(path: str, token: Optional[str] = None) -> Dict[str, Any]:
+    url = f"{_base_url()}{path}"
+    try:
+        resp = requests.delete(url, headers=_headers(token), timeout=10)
+    except requests.RequestException as e:
+        raise WooferAPIError(502, _backend_unreachable_payload(url=url, exc=e))
+
+    try:
+        payload: Any = resp.json()
+    except Exception:
+        payload = _non_json_payload(text=resp.text)
+
+    if resp.status_code >= 400 or (isinstance(payload, dict) and payload.get("ok") is False):
+        raise WooferAPIError(resp.status_code, payload)
+
+    return payload
 
 	
 

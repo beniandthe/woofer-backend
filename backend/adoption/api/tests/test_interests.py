@@ -1,10 +1,12 @@
 import json
+from django.db import connection
 from django.test import TestCase
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 from accounts.models import User
+from adoption.api.serializers.interests_list import InterestsListItemSerializer
 from adoption.models import Organization, Pet, Interest
-from django.test import override_settings
-from adoption.models import Interest
 from django.utils import timezone
 
 
@@ -69,6 +71,30 @@ class InterestsTests(TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["pet"]["pet_id"], str(self.pet.pet_id))
 
+    def test_delete_interest_removes_shortlist_item(self):
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        client.post(f"/api/v1/pets/{self.pet.pet_id}/interest")
+        resp = client.delete(f"/api/v1/pets/{self.pet.pet_id}/interest")
+        self.assertEqual(resp.status_code, 200)
+
+        payload = json.loads(resp.content.decode("utf-8"))
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["data"]["removed"])
+        self.assertEqual(Interest.objects.filter(user=self.user, pet=self.pet).count(), 0)
+
+    def test_delete_interest_is_idempotent(self):
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.delete(f"/api/v1/pets/{self.pet.pet_id}/interest")
+        self.assertEqual(resp.status_code, 200)
+
+        payload = json.loads(resp.content.decode("utf-8"))
+        self.assertTrue(payload["ok"])
+        self.assertFalse(payload["data"]["removed"])
+
     def test_interest_create_marks_notification_sent(self):
         client = APIClient()
         client.force_authenticate(user=self.user)
@@ -84,6 +110,17 @@ class InterestsTests(TestCase):
         self.assertEqual(interest.notification_status, Interest.NotificationStatus.SENT)
         self.assertIsNotNone(interest.notification_attempted_at)
 
+    def test_interest_create_rejects_held_listing(self):
+        self.pet.publish_state = Pet.PublishState.HELD
+        self.pet.listing_kind = Pet.ListingKind.INCOMPLETE
+        self.pet.save(update_fields=["publish_state", "listing_kind"])
+
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.post(f"/api/v1/pets/{self.pet.pet_id}/interest")
+        self.assertEqual(resp.status_code, 404)
+
     @override_settings(WOOFER_NOTIFICATIONS_FORCE_FAIL=True)
     def test_notification_failure_does_not_break_interest_create(self):
         client = APIClient()
@@ -98,3 +135,14 @@ class InterestsTests(TestCase):
 
         interest = Interest.objects.get(interest_id=interest_id)
         self.assertEqual(interest.notification_status, Interest.NotificationStatus.FAILED)
+
+    def test_interests_list_serializer_uses_selected_related_data(self):
+        Interest.objects.create(user=self.user, pet=self.pet)
+        interests = list(Interest.objects.for_user_list(self.user))
+
+        with CaptureQueriesContext(connection) as captured:
+            data = InterestsListItemSerializer(interests, many=True).data
+
+        self.assertEqual(len(data), 1)
+        self.assertIn("display", data[0]["pet"])
+        self.assertEqual(len(captured), 0)

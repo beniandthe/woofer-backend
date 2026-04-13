@@ -1,25 +1,104 @@
-<h1>Application request sent</h1>
-<h2>{{ message }}</h2>
-<p>{{ disclaimer }}</p>
+{% extends "base.html" %}
 
-{% if email_status == "SENT" %}
-<p>Email sent to the rescue.</p>
+{% block title %}Woofer - Application Tracked{% endblock %}
 
-{% else %}
-<p>We couldn’t send the email. Please contact the rescue directly.</p>
-{% endif %}
+{% block content %}
+    <section class="page-hero">
+        <div class="tone-pill {% if journey.tone == 'action_required' %}action-required{% elif journey.tone == 'follow_up' %}follow-up{% else %}waiting{% endif %}">
+            {{ journey.label|default:message }}
+        </div>
+        <h1 class="page-title">{{ pet_name|default:"This application" }} is now on your tracker</h1>
+        <p class="page-subtitle">{{ journey.summary|default:disclaimer }}</p>
+        {% if organization_name %}
+        <p class="page-subtitle">{{ organization_name }}{% if organization_location %} · {{ organization_location }}{% endif %}</p>
+        {% endif %}
+    </section>
 
-{% if apply_hint %}
-<p><strong>Next:</strong> {{ apply_hint }}</p>
-{% endif %}
+    <div class="grid-two">
+        <section class="panel stack">
+            <div>
+                <h2 class="section-title">What happens next</h2>
+                <p class="section-copy">{{ journey.supporting_message|default:disclaimer }}</p>
+            </div>
 
-{% if apply_url %}
-<p>
-    <a href="{{ apply_url }}" target="_blank" rel="noopener">Continue to organization application</a>
-</p>
-{% else %}
-<p>No external application link was provided. You’re all set — the organization has your request.</p>
-{% endif %}
+            {% if journey.checklist %}
+            <ul class="checklist">
+                {% for step in journey.checklist %}
+                <li style="margin-bottom: 12px;">
+                    <strong>{{ step.title }}</strong><br />
+                    <span class="muted">{{ step.body }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
 
-<p><a href="/">Return home</a></p>
+            <div class="actions">
+                {% if journey.primary_action %}
+                <a class="button" href="{{ journey.primary_action.href }}" {% if journey.primary_action.external %}target="_blank" rel="noopener"{% endif %}>
+                    {{ journey.primary_action.label }}
+                </a>
+                {% endif %}
+                <a class="button secondary" href="/applications/">Open application tracker</a>
+                <a class="button secondary" href="/">Keep exploring</a>
+            </div>
+        </section>
 
+        <aside class="panel stack">
+            <div>
+                <h2 class="section-title">This application so far</h2>
+                <p style="margin: 10px 0 4px 0;"><strong>{{ pet_name }}</strong></p>
+                {% if organization_name %}
+                <p class="section-copy" style="margin: 0;">{{ organization_name }}{% if organization_location %} · {{ organization_location }}{% endif %}</p>
+                {% endif %}
+            </div>
+            {% if applicant_message %}
+            <p style="margin: 0;"><strong>Your note:</strong> {{ applicant_message }}</p>
+            {% endif %}
+            {% if adoption.fee %}
+            <p style="margin: 0;"><strong>Adoption fee:</strong> {{ adoption.fee }}</p>
+            {% endif %}
+            {% if apply_hint %}
+            <p style="margin: 0;"><strong>Rescue note:</strong> {{ apply_hint }}</p>
+            {% endif %}
+            {% if adoption.requirements %}
+            <p style="margin: 0;"><strong>Requirements:</strong> {{ adoption.requirements|join:", " }}</p>
+            {% endif %}
+            {% if organization_contact_email %}
+            <p class="section-copy" style="margin: 0;">Need a direct line? <a href="mailto:{{ organization_contact_email }}">{{ organization_contact_email }}</a></p>
+            {% endif %}
+        </aside>
+    </div>
+
+    {% if suggested_matches %}
+    <section class="panel stack">
+        <div class="toolbar" style="justify-content: space-between; align-items: flex-start;">
+            <div>
+                <h2 class="section-title">Keep a few good options in view</h2>
+                <p class="section-copy">Applying is a big step. It can still help to keep a few more strong fits in view while you wait to hear back.</p>
+            </div>
+            <a class="button secondary" href="/">Return to feed</a>
+        </div>
+
+        <div class="grid-cards">
+            {% for pet in suggested_matches %}
+            <article class="mini-card">
+                <strong><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
+                <div class="meta-line">
+                    {{ pet.display.species_label|default:pet.species|title }}{% if pet.display.age_label or pet.age_group %} · {{ pet.display.age_label|default:pet.age_group|title }}{% endif %}{% if pet.display.size_label or pet.size %} · {{ pet.display.size_label|default:pet.size }}{% endif %}
+                </div>
+                {% if pet.organization %}
+                <div class="meta-line">
+                    {{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}
+                </div>
+                {% endif %}
+                {% if pet.display.summary or pet.ai_description %}
+                <p style="margin: 10px 0 0 0;">{{ pet.display.summary|default:pet.ai_description }}</p>
+                {% endif %}
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+    {% else %}
+    <p class="section-copy" style="margin-top: 18px;">Woofer will keep this application easy to revisit while you wait to hear back.</p>
+    {% endif %}
+{% endblock %}

@@ -1,9 +1,13 @@
-<!doctype html>
-<html>
-  <head><title>Pet not found</title></head>
-  <body>
-    <h1>Pet not found</h1>
-    <p>We couldn't locate pet_id={{ pet_id }}.</p>
-    <p><a href="/">Back to feed</a></p>
-  </body>
-</html>
+{% extends "base.html" %}
+
+{% block title %}Woofer - Pet Not Found{% endblock %}
+
+{% block content %}
+    <section class="panel empty-state">
+        <p><strong>Pet not found.</strong></p>
+        <p class="muted">We couldn't locate `pet_id={{ pet_id }}`.</p>
+        <div class="actions">
+            <a class="button secondary" href="/">Back to feed</a>
+        </div>
+    </section>
+{% endblock %}

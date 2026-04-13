@@ -5,11 +5,25 @@
       {
         "application_id": "00000000-0000-0000-0000-000000000001",
         "pet_id": "00000000-0000-0000-0000-000000000002",
+        "pet_name": "Pet 1",
         "organization_id": "00000000-0000-0000-0000-000000000003",
+        "organization_name": "Test Org",
+        "organization_location": "LA",
+        "organization_contact_email": "adopt@example.org",
         "email_status": "SENT",
         "created_at": "2026-02-23T00:00:00Z",
         "apply_url": "https://example.org/apply",
         "apply_hint": "Apply via Test Org",
+        "applicant_message": "We have a fenced yard and flexible timing.",
+        "adoption": {
+          "fee": "$225",
+          "requirements": ["Requires a yard", "Good with kids"],
+          "apply_url": "https://example.org/apply",
+          "adoption_url": "https://example.org/adopt",
+          "process_overview": "Submit the application and then schedule a meet-and-greet.",
+          "meet_pets": "Meet pets by appointment.",
+          "common_application_accepted": true
+        },
         "pet": {
           "pet_id": "00000000-0000-0000-0000-000000000002",
           "name": "Pet 1",
@@ -30,6 +44,24 @@
           "generated_at": "2026-02-23T00:00:00Z",
           "disclaimer": { "application_is_not_approval": true },
           "apply_url_present": true
+        },
+        "journey": {
+          "stage": "COMPLETE_RESCUE_FORM",
+          "tone": "action_required",
+          "label": "Finish the rescue's form",
+          "summary": "Woofer tracked your interest, and Test Org still needs its own application before review can really begin.",
+          "primary_action": {
+            "label": "Continue with the rescue",
+            "href": "https://example.org/apply",
+            "external": true
+          },
+          "checklist": [
+            {
+              "title": "Complete the rescue's application",
+              "body": "Apply via Test Org"
+            }
+          ],
+          "supporting_message": "Woofer keeps this application in your history so you can pick back up without losing momentum."
         }
       }
     ]

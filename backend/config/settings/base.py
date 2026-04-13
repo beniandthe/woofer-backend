@@ -15,6 +15,23 @@ import os
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+
+def load_local_env() -> None:
+    repo_root = BASE_DIR.parent
+    candidates = [
+        repo_root / ".env",
+        BASE_DIR / ".env",
+        repo_root / ".env.dev",
+        BASE_DIR / ".env.dev",
+    ]
+    for path in candidates:
+        if path.exists():
+            load_dotenv(path, override=False)
+
+
+load_local_env()
+
 ENVIRONMENT = os.getenv("ENVIRONMENT", "dev")
 # Dev auth fence, must be explicitly enabled (defaults OFF)
 WOOFER_ALLOW_DEV_AUTH = os.getenv("WOOFER_ALLOW_DEV_AUTH", "0") == "1"
@@ -28,6 +45,7 @@ RESCUEGROUPS_API_BASE_URL = os.getenv("RESCUEGROUPS_API_BASE_URL", "https://api.
 WOOFER_NOTIFICATIONS_ENABLED = os.getenv("WOOFER_NOTIFICATIONS_ENABLED", "1") == "1"
 WOOFER_NOTIFICATIONS_FORCE_FAIL = os.getenv("WOOFER_NOTIFICATIONS_FORCE_FAIL", "0") == "1"
 WOOFER_NOTIFICATIONS_BACKEND = os.getenv("WOOFER_NOTIFICATIONS_BACKEND", "console")  # console - email 
+WOOFER_FEED_MAX_CANDIDATES = int(os.getenv("WOOFER_FEED_MAX_CANDIDATES", "500"))
 
 
 ALLOWED_HOSTS = [
@@ -93,6 +111,9 @@ DATABASES = {
         "HOST": os.getenv("POSTGRES_HOST", "localhost"),
         "PORT": os.getenv("POSTGRES_PORT", "5432"),
         "CONN_MAX_AGE": int(os.getenv("POSTGRES_CONN_MAX_AGE", "60")),
+        "TEST": {
+            "NAME": os.getenv("POSTGRES_TEST_DB", f"test_{os.getenv('POSTGRES_DB', 'woofer')}"),
+        },
     }
 }
 

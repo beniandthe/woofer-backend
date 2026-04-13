@@ -77,3 +77,34 @@ class ApplicationsTests(TestCase):
         self.assertIn("error", payload)
         # details should include the serializer/validation error payload
         self.assertIn("details", payload["error"])
+
+    def test_application_rejects_message_longer_than_1000_chars(self):
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.post(
+            f"/api/v1/pets/{self.pet.pet_id}/apply",
+            {"message": "x" * 1001, "payload": {}},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 400)
+        payload = json.loads(resp.content.decode("utf-8"))
+        self.assertFalse(payload["ok"])
+        self.assertIn("message", payload["error"]["details"])
+
+    def test_application_rejects_held_listing(self):
+        self.pet.publish_state = Pet.PublishState.HELD
+        self.pet.listing_kind = Pet.ListingKind.INCOMPLETE
+        self.pet.save(update_fields=["publish_state", "listing_kind"])
+
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.post(
+            f"/api/v1/pets/{self.pet.pet_id}/apply",
+            {"payload": {"field": "value"}},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 404)

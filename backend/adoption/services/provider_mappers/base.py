@@ -63,6 +63,10 @@ def canonical_org_dict(org: ProviderOrg) -> Dict[str, Any]:
         "contact_email": org.contact_email,
         "location": _location(org.city, org.state),
         "postal_code": (org.postal_code or "").strip(),
+        "adoption_process": (org.adoption_process or "").strip(),
+        "adoption_url": (org.adoption_url or "").strip(),
+        "meet_pets": (org.meet_pets or "").strip(),
+        "is_common_application_accepted": bool(org.is_common_application_accepted),
         "is_active": True,
         # raw provider payload should NOT be written to canonical models unless canon says so
     }
@@ -93,7 +97,10 @@ def canonical_pet_dict(pet: ProviderPet) -> Dict[str, Any]:
         "status": _normalize_status(pet.status),
         "apply_url": (pet.apply_url or "").strip(),
         "apply_hint": (pet.apply_hint or "").strip(),
-        }
+        "adoption_fee": (pet.adoption_fee or "").strip(),
+        "adoption_requirements": pet.adoption_requirements or [],
+        "provider_raw_payload": pet.raw or {},
+    }
   
 
 

@@ -3,7 +3,12 @@ from dataclasses import dataclass
 from typing import Any, Dict, Iterable, Optional, Tuple, List
 from django.db import transaction
 from django.utils import timezone
+from adoption.services.description_sanitizer_service import DescriptionSanitizerService
+from adoption.services.field_normalizer_service import FieldNormalizerService
+from adoption.services.media_hygiene_service import MediaHygieneService
 from adoption.services.pet_enrichment_service import PetEnrichmentService
+from adoption.services.listing_quality_service import ListingQualityDecision, ListingQualityService
+from adoption.services.listing_review_service import ListingReviewService
 from adoption.services.zip_geo_service import ZipGeoService
 from adoption.models import Organization, Pet
 from typing import Set
@@ -17,6 +22,9 @@ class IngestResult:
     pets_skipped: int
 
     pets_seen_external_ids: Set[str]
+    pets_published: int = 0
+    pets_held: int = 0
+    pets_alt_usage: int = 0
     
 class IngestionService:
     """
@@ -26,6 +34,7 @@ class IngestionService:
 
     @staticmethod
     def upsert_organization(org: Dict[str, Any]) -> Tuple[Organization, bool]:
+        org = FieldNormalizerService.normalize_organization_payload(org)
         # Required keys
         source = org.get("source")
         source_org_id = org.get("source_org_id")
@@ -51,6 +60,10 @@ class IngestionService:
             "contact_email": org.get("contact_email"),
             "location": org.get("location") or "Unknown",
             "postal_code": postal_code,
+            "adoption_process": org.get("adoption_process", "") or "",
+            "adoption_url": org.get("adoption_url", "") or "",
+            "meet_pets": org.get("meet_pets", "") or "",
+            "is_common_application_accepted": bool(org.get("is_common_application_accepted", False)),
             "is_active": bool(org.get("is_active", True)),
         }
 
@@ -91,18 +104,40 @@ class IngestionService:
         Returns: (pet_or_none, created?, skipped?)
         Skipped when required keys or org link is missing.
         """
+        pet = IngestionService._sanitize_pet_payload(pet)
         source = pet.get("source")
         external_id = pet.get("external_id")
         org_source_org_id = pet.get("organization_source_org_id")
+        decision = ListingQualityService.evaluate_canonical_pet(pet)
+        provider_raw_payload = pet.get("provider_raw_payload") if isinstance(pet.get("provider_raw_payload"), dict) else {}
+        normalized_payload = IngestionService._normalized_listing_payload(pet)
 
         if not source or not external_id:
             return None, False, True
         if not org_source_org_id:
+            IngestionService._upsert_provider_listing_snapshot(
+                source=source,
+                external_id=str(external_id),
+                organization_source_org_id="",
+                pet_obj=None,
+                decision=IngestionService._held_decision_with_flag(decision, "MISSING_ORGANIZATION_LINK"),
+                raw_payload=provider_raw_payload,
+                normalized_payload=normalized_payload,
+            )
             return None, False, True
 
         try:
             org = Organization.objects.get(source=source, source_org_id=org_source_org_id)
         except Organization.DoesNotExist:
+            IngestionService._upsert_provider_listing_snapshot(
+                source=source,
+                external_id=str(external_id),
+                organization_source_org_id=str(org_source_org_id),
+                pet_obj=None,
+                decision=IngestionService._held_decision_with_flag(decision, "UNKNOWN_ORGANIZATION"),
+                raw_payload=provider_raw_payload,
+                normalized_payload=normalized_payload,
+            )
             return None, False, True
 
         incoming_listed_at = pet.get("listed_at")
@@ -140,6 +175,12 @@ class IngestionService:
             "status": pet.get("status") or "ACTIVE",
             "apply_url": pet.get("apply_url", "") or "",
             "apply_hint": pet.get("apply_hint", "") or "",
+            "adoption_fee": pet.get("adoption_fee", "") or "",
+            "adoption_requirements": pet.get("adoption_requirements") or [],
+            "listing_kind": decision.listing_kind,
+            "publish_state": decision.publish_state,
+            "quality_flags": decision.quality_flags,
+            "quality_checked_at": timezone.now(),
         }
 
         # If upstream provides ai_description, keep it, otherwise generate from raw_description
@@ -155,6 +196,15 @@ class IngestionService:
             external_id=str(external_id),
             defaults=defaults,
         )
+        IngestionService._upsert_provider_listing_snapshot(
+            source=source,
+            external_id=str(external_id),
+            organization_source_org_id=str(org_source_org_id),
+            pet_obj=obj,
+            decision=decision,
+            raw_payload=provider_raw_payload,
+            normalized_payload=normalized_payload,
+        )
         return obj, created, False
 
     @staticmethod
@@ -163,6 +213,7 @@ class IngestionService:
 ) -> IngestResult:
         org_created = org_updated = 0
         pet_created = pet_updated = pet_skipped = 0
+        pet_published = pet_held = pet_alt_usage = 0
 
         pets_seen: Set[str] = set()
         touched_pets: List["Pet"] = []  # pets created/updated this run (non skipped)
@@ -191,6 +242,13 @@ class IngestionService:
             else:
                 pet_updated += 1
 
+            if p.publish_state == Pet.PublishState.PUBLISHED:
+                pet_published += 1
+            elif p.publish_state == Pet.PublishState.HELD:
+                pet_held += 1
+            elif p.publish_state == Pet.PublishState.ALT_USAGE:
+                pet_alt_usage += 1
+
         # Enrich only pets touched in this ingestion run
         # Non blocking behavior is handled inside PetEnrichmentService
         PetEnrichmentService.enrich_missing_ai_descriptions(touched_pets)
@@ -202,6 +260,74 @@ class IngestionService:
             pets_updated=pet_updated,
             pets_skipped=pet_skipped,
             pets_seen_external_ids=pets_seen,
+            pets_published=pet_published,
+            pets_held=pet_held,
+            pets_alt_usage=pet_alt_usage,
+        )
+
+    @staticmethod
+    def _sanitize_pet_payload(pet: Dict[str, Any]) -> Dict[str, Any]:
+        sanitized = dict(pet or {})
+        sanitized["name"] = DescriptionSanitizerService.sanitize_description(sanitized.get("name") or "").strip() or "Unknown"
+        sanitized["raw_description"] = DescriptionSanitizerService.sanitize_description(sanitized.get("raw_description") or "")
+        sanitized["photos"] = MediaHygieneService.clean_photo_urls(sanitized.get("photos") or [])
+
+        ai_description = DescriptionSanitizerService.sanitize_description(sanitized.get("ai_description") or "")
+        sanitized["ai_description"] = ai_description or None
+
+        apply_hint = DescriptionSanitizerService.sanitize_description(sanitized.get("apply_hint") or "")
+        sanitized["apply_hint"] = apply_hint or ""
+        return FieldNormalizerService.normalize_pet_payload(sanitized)
+
+    @staticmethod
+    def _normalized_listing_payload(pet: Dict[str, Any]) -> Dict[str, Any]:
+        normalized: Dict[str, Any] = {}
+        for key, value in pet.items():
+            if key == "provider_raw_payload":
+                continue
+            if hasattr(value, "isoformat"):
+                normalized[key] = value.isoformat()
+            else:
+                normalized[key] = value
+        return normalized
+
+    @staticmethod
+    def _held_decision_with_flag(decision: ListingQualityDecision, flag: str) -> ListingQualityDecision:
+        flags = [*decision.quality_flags, flag]
+        if decision.publish_state in (Pet.PublishState.ALT_USAGE, Pet.PublishState.INACTIVE):
+            return ListingQualityDecision(
+                listing_kind=decision.listing_kind,
+                publish_state=decision.publish_state,
+                quality_flags=flags,
+            )
+
+        return ListingQualityDecision(
+            listing_kind=Pet.ListingKind.INCOMPLETE,
+            publish_state=Pet.PublishState.HELD,
+            quality_flags=flags,
+        )
+
+    @staticmethod
+    def _upsert_provider_listing_snapshot(
+        *,
+        source: str,
+        external_id: str,
+        organization_source_org_id: str,
+        pet_obj: Optional[Pet],
+        decision: ListingQualityDecision,
+        raw_payload: Dict[str, Any],
+        normalized_payload: Dict[str, Any],
+        decision_source: str = "INGEST",
+    ) -> None:
+        ListingReviewService.upsert_listing_snapshot(
+            source=source,
+            external_id=external_id,
+            organization_source_org_id=organization_source_org_id,
+            pet_obj=pet_obj,
+            decision=decision,
+            raw_payload=raw_payload,
+            normalized_payload=normalized_payload,
+            decision_source=decision_source,
         )
    
 

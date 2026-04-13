@@ -1,3 +1,1015 @@
+from unittest.mock import call, patch
+import uuid
+
 from django.test import TestCase
 
-# Create your tests here.
+from app.api_client import WooferAPIError
+
+
+def _build_profile(*, zip_code="98101", open_to_foster=False):
+    return {
+        "ok": True,
+        "data": {
+            "home_type": "HOUSE",
+            "has_kids": False,
+            "has_dogs": True,
+            "has_cats": False,
+            "activity_level": "MED",
+            "experience_level": "SOME",
+            "home_postal_code": zip_code,
+            "preferences": {
+                "preferred_species": ["DOG"],
+                "preferred_sizes": ["M"],
+                "preferred_age_groups": ["ADULT"],
+                "max_distance_miles": 25,
+                "open_to_foster": open_to_foster,
+            },
+        },
+    }
+
+
+def _build_home_dashboard(*, new_match_count=0, shortlist_count=0, alerts=None, new_matches=None):
+    return {
+        "ok": True,
+        "data": {
+            "previous_visit_at": "2026-04-10T09:00:00Z" if new_match_count else None,
+            "current_visit_at": "2026-04-11T09:00:00Z",
+            "new_match_count": new_match_count,
+            "new_matches": new_matches or [],
+            "shortlist_count": shortlist_count,
+            "shortlist_preview": [],
+            "application_summary": {
+                "total": 1 if alerts else 0,
+                "action_required_count": 1 if alerts else 0,
+                "waiting_count": 0,
+                "follow_up_count": 0,
+            },
+            "alerts": alerts or [],
+        },
+    }
+
+
+class HomeViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_home_renders_personalized_feed_and_match_profile(self, mock_api_get):
+        pet_1 = str(uuid.uuid4())
+        pet_2 = str(uuid.uuid4())
+        mock_api_get.side_effect = [
+            _build_home_dashboard(
+                new_match_count=1,
+                shortlist_count=1,
+                alerts=[
+                    {
+                        "kind": "application",
+                        "title": "1 application needs your next step",
+                        "body": "Woofer is holding the thread so you can pick back up where rescues need something from you.",
+                        "href": "/applications/",
+                        "action_label": "Review applications",
+                    }
+                ],
+                new_matches=[
+                    {
+                        "pet_id": str(uuid.uuid4()),
+                        "name": "Otis",
+                        "species": "DOG",
+                        "age_group": "ADULT",
+                        "size": "M",
+                        "ai_description": "New and steady.",
+                        "display": {
+                            "summary": "New and steady.",
+                            "species_label": "Dog",
+                            "age_label": "Adult",
+                            "size_label": "Medium",
+                        },
+                        "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                    }
+                ],
+            ),
+            _build_profile(),
+            {
+                "ok": True,
+                "data": {
+                    "items": [
+                        {
+                            "pet_id": pet_1,
+                            "name": "Maple",
+                            "species": "DOG",
+                            "age_group": "ADULT",
+                            "size": "M",
+                            "photos": [],
+                            "ai_description": "Gentle and ready for a calm home.",
+                            "display": {
+                                "summary": "Gentle and ready for a calm home.",
+                                "species_label": "Dog",
+                                "age_label": "Adult",
+                                "size_label": "Medium",
+                            },
+                            "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                            "why_shown": ["LONG_STAY_BOOST"],
+                        },
+                        {
+                            "pet_id": pet_2,
+                            "name": "Juniper",
+                            "species": "CAT",
+                            "age_group": "YOUNG",
+                            "size": "S",
+                            "photos": [],
+                            "ai_description": "Playful and curious.",
+                            "display": {
+                                "summary": "Playful and curious.",
+                                "species_label": "Cat",
+                                "age_label": "Young",
+                                "size_label": "Small",
+                            },
+                            "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                            "why_shown": [],
+                        },
+                    ],
+                    "next_cursor": None,
+                },
+            },
+            {"ok": True, "data": {"items": [{"pet": {"pet_id": pet_1}}]}},
+        ]
+
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Maple")
+        self.assertContains(response, "Juniper")
+        self.assertContains(response, "Liked")
+        self.assertContains(response, "Best Match")
+        self.assertContains(response, "New since your last visit")
+        self.assertContains(response, "Otis")
+        self.assertContains(response, "Medium")
+        self.assertContains(response, "application needs attention")
+        self.assertContains(response, "Likes")
+
+    @patch("app.views.api_get")
+    def test_home_passes_selected_mode_to_api(self, mock_api_get):
+        mock_api_get.side_effect = [
+            _build_home_dashboard(),
+            _build_profile(),
+            {"ok": True, "data": {"items": [], "next_cursor": None}},
+            {"ok": True, "data": {"items": []}},
+        ]
+
+        response = self.client.get("/?mode=newest")
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_get.assert_has_calls(
+            [
+                call("/api/v1/dashboard/home"),
+                call("/api/v1/profile"),
+                call("/api/v1/pets", params={"limit": 12, "mode": "newest"}),
+                call("/api/v1/interests"),
+            ]
+        )
+        self.assertContains(response, "Newest")
+        self.assertContains(response, 'class="mode-tab is-active"')
+
+    @patch("app.views.api_get")
+    def test_home_nearby_without_zip_falls_back_to_best_match(self, mock_api_get):
+        mock_api_get.side_effect = [
+            _build_home_dashboard(),
+            _build_profile(zip_code=""),
+            {"ok": True, "data": {"items": [], "next_cursor": None}},
+            {"ok": True, "data": {"items": []}},
+        ]
+
+        response = self.client.get("/?mode=nearby")
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_get.assert_any_call("/api/v1/pets", params={"limit": 12, "mode": "best_match"})
+        self.assertContains(response, "Add your ZIP code in Match Profile to sort this feed by distance.")
+
+    @patch("app.views.api_get")
+    def test_home_api_error_renders_calm_recovery_state(self, mock_api_get):
+        mock_api_get.side_effect = WooferAPIError(
+            502,
+            {
+                "ok": False,
+                "error": {
+                    "code": "BACKEND_UNREACHABLE",
+                    "message": "Backend API is unreachable.",
+                },
+                "request_id": "req_home_123",
+            },
+        )
+
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 502)
+        self.assertContains(response, "We hit a temporary snag.", status_code=502)
+        self.assertContains(response, "Request ID req_home_123", status_code=502)
+        self.assertContains(response, "Open applications", status_code=502)
+        self.assertContains(response, "Technical details", status_code=502)
+
+
+class ProfileViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_profile_get_renders_guided_match_form(self, mock_api_get):
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "home_type": "APARTMENT",
+                "has_kids": True,
+                "has_dogs": False,
+                "has_cats": True,
+                "activity_level": "LOW",
+                "experience_level": "NEW",
+                "home_postal_code": "60614",
+                "preferences": {
+                    "preferred_species": ["CAT"],
+                    "preferred_sizes": ["S"],
+                    "preferred_age_groups": ["ADULT", "SENIOR"],
+                    "max_distance_miles": 15,
+                    "open_to_foster": True,
+                },
+            },
+        }
+
+        response = self.client.get("/profile/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Match Profile")
+        self.assertContains(response, "Cats")
+        self.assertContains(response, "Small")
+        self.assertContains(response, "Within 15 miles")
+        self.assertContains(response, "Open to fostering")
+
+    @patch("app.views.api_put")
+    @patch("app.views.api_get")
+    def test_profile_post_sends_structured_preferences(self, mock_api_get, mock_api_put):
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "home_type": "OTHER",
+                "has_kids": False,
+                "has_dogs": False,
+                "has_cats": False,
+                "activity_level": "MED",
+                "experience_level": "SOME",
+                "home_postal_code": "",
+                "preferences": {"hard_constraints": ["good with kids"]},
+            },
+        }
+
+        response = self.client.post(
+            "/profile/",
+            {
+                "home_type": "HOUSE",
+                "has_kids": "on",
+                "activity_level": "HIGH",
+                "experience_level": "EXPERIENCED",
+                "home_postal_code": "97209",
+                "max_distance_miles": "40",
+                "preferred_species": ["DOG", "CAT"],
+                "preferred_sizes": ["M", "L"],
+                "preferred_age_groups": ["YOUNG", "ADULT"],
+                "open_to_foster": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/profile/?msg=saved")
+        mock_api_put.assert_called_once_with(
+            "/api/v1/profile",
+            {
+                "home_type": "HOUSE",
+                "has_kids": True,
+                "has_dogs": False,
+                "has_cats": False,
+                "activity_level": "HIGH",
+                "experience_level": "EXPERIENCED",
+                "home_postal_code": "97209",
+                "preferences": {
+                    "hard_constraints": ["good with kids"],
+                    "preferred_species": ["DOG", "CAT"],
+                    "preferred_sizes": ["M", "L"],
+                    "preferred_age_groups": ["YOUNG", "ADULT"],
+                    "max_distance_miles": "40",
+                    "open_to_foster": True,
+                },
+            },
+        )
+
+
+class ShortlistViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_shortlist_renders_items_and_compare_controls(self, mock_api_get):
+        pet_id = str(uuid.uuid4())
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "items": [
+                    {
+                        "interest_id": str(uuid.uuid4()),
+                        "created_at": "2026-04-10T12:00:00Z",
+                        "pet": {
+                            "pet_id": pet_id,
+                            "name": "Daisy",
+                            "ai_description": "Sweet and easygoing.",
+                            "organization": {"name": "Northwest Rescue", "location": "Portland, OR"},
+                        },
+                    }
+                ]
+            },
+        }
+
+        response = self.client.get("/likes/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Likes")
+        self.assertContains(response, "Daisy")
+        self.assertContains(response, "Compare selected")
+        self.assertContains(response, 'type="checkbox"', html=False)
+
+    def test_legacy_shortlist_route_redirects_to_likes(self):
+        response = self.client.get("/shortlist/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/likes/")
+
+    def test_legacy_interests_route_redirects_to_shortlist(self):
+        response = self.client.get("/interests/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/likes/")
+
+    @patch("app.views.api_delete")
+    def test_unlike_pet_redirects_back_with_message(self, mock_api_delete):
+        pet_id = uuid.uuid4()
+
+        response = self.client.post(
+            f"/pets/{pet_id}/unlike/",
+            {"next": "/likes/?mode=overlooked"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/likes/?mode=overlooked&msg=removed")
+        mock_api_delete.assert_called_once_with(f"/api/v1/pets/{pet_id}/interest")
+
+
+class CompareViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_compare_requires_at_least_two_pets(self, mock_api_get):
+        response = self.client.get(f"/compare/?pet_id={uuid.uuid4()}")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/likes/?msg=compare_min")
+        mock_api_get.assert_not_called()
+
+    @patch("app.views.api_get")
+    def test_compare_renders_selected_pets(self, mock_api_get):
+        pet_1 = str(uuid.uuid4())
+        pet_2 = str(uuid.uuid4())
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "items": [
+                    {
+                        "pet_id": pet_1,
+                        "name": "Maple",
+                        "species": "DOG",
+                        "age_group": "ADULT",
+                        "size": "M",
+                        "sex": "F",
+                        "breed_primary": "Mixed Breed",
+                        "breed_secondary": "",
+                        "is_mixed": True,
+                        "photos": [],
+                        "ai_description": "Steady and sweet.",
+                        "display": {
+                            "summary": "Steady and sweet.",
+                            "species_label": "Dog",
+                            "age_label": "Adult",
+                            "size_label": "Medium",
+                            "sex_label": "Female",
+                            "breed_label": "Mixed Breed mix",
+                            "temperament_labels": ["Gentle"],
+                            "support_need_labels": [],
+                        },
+                        "temperament_tags": ["gentle"],
+                        "special_needs_flags": [],
+                        "why_shown": ["LONG_STAY_BOOST"],
+                        "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                        "apply_hint": "Expect a foster interview.",
+                    },
+                    {
+                        "pet_id": pet_2,
+                        "name": "Juniper",
+                        "species": "CAT",
+                        "age_group": "YOUNG",
+                        "size": "S",
+                        "sex": "F",
+                        "breed_primary": "Domestic Shorthair",
+                        "breed_secondary": "",
+                        "is_mixed": False,
+                        "photos": [],
+                        "ai_description": "Curious and bright.",
+                        "display": {
+                            "summary": "Curious and bright.",
+                            "species_label": "Cat",
+                            "age_label": "Young",
+                            "size_label": "Small",
+                            "sex_label": "Female",
+                            "breed_label": "Domestic Shorthair",
+                            "temperament_labels": ["Playful"],
+                            "support_need_labels": [],
+                        },
+                        "temperament_tags": ["playful"],
+                        "special_needs_flags": [],
+                        "why_shown": [],
+                        "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                        "apply_hint": "",
+                    },
+                ]
+            },
+        }
+
+        response = self.client.get(f"/compare/?pet_id={pet_1}&pet_id={pet_2}")
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_get.assert_called_once_with(
+            "/api/v1/pets/compare",
+            params=[("pet_id", pet_1), ("pet_id", pet_2)],
+        )
+        self.assertContains(response, "Compare liked pets")
+        self.assertContains(response, "Maple")
+        self.assertContains(response, "Juniper")
+        self.assertContains(response, "Medium")
+        self.assertContains(response, "Female")
+
+
+class PassFlowViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_pass_pet_get_renders_reason_capture_page(self, mock_api_get):
+        pet_id = str(uuid.uuid4())
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "pet_id": pet_id,
+                "name": "Mabel",
+                "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+            },
+        }
+
+        response = self.client.get(f"/pets/{pet_id}/pass/?next=/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Help us find Mabel the right home")
+        self.assertContains(response, "A pass for distance, timing, size, or energy is not a strike against the pet.")
+        self.assertContains(response, "Your feedback helps Woofer learn what fits your life")
+
+    @patch("app.views.api_post")
+    def test_pass_pet_post_sends_reason_payload(self, mock_api_post):
+        pet_id = uuid.uuid4()
+
+        response = self.client.post(
+            f"/pets/{pet_id}/pass/",
+            {
+                "next": "/",
+                "reason_code": "OTHER",
+                "reason_note": "My building has new restrictions.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/?msg=passed")
+        mock_api_post.assert_called_once_with(
+            f"/api/v1/pets/{pet_id}/pass",
+            {
+                "reason_code": "OTHER",
+                "reason_note": "My building has new restrictions.",
+            },
+        )
+
+
+class ApplicationJourneyViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_apply_pet_get_renders_message_form_and_process_details(self, mock_api_get):
+        pet_id = str(uuid.uuid4())
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "pet_id": pet_id,
+                "name": "Mabel",
+                "apply_hint": "Finish the rescue questionnaire.",
+                "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                "adoption": {
+                    "fee": "$225",
+                    "requirements": ["Requires a yard", "Good with kids"],
+                    "apply_url": "https://example.org/apply",
+                    "adoption_url": "https://example.org/adopt",
+                    "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
+                    "meet_pets": "Meet pets on weekends by appointment.",
+                    "common_application_accepted": True,
+                },
+            },
+        }
+
+        response = self.client.get(f"/pets/{pet_id}/apply/")
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_get.assert_called_once_with(f"/api/v1/pets/{pet_id}")
+        self.assertContains(response, "Reach out about Mabel")
+        self.assertContains(response, "Add a note for the rescue")
+        self.assertContains(response, "Adoption fee:")
+        self.assertContains(response, "$225")
+        self.assertContains(response, "Requires a yard")
+        self.assertContains(response, "common application")
+
+    @patch("app.views.api_get")
+    @patch("app.views.api_post")
+    def test_apply_pet_renders_journey_and_related_matches(self, mock_api_post, mock_api_get):
+        pet_id = uuid.uuid4()
+        mock_api_post.return_value = {
+            "ok": True,
+            "data": {
+                "application_id": str(uuid.uuid4()),
+                "pet_id": str(pet_id),
+                "pet_name": "Mabel",
+                "organization_id": str(uuid.uuid4()),
+                "organization_name": "Paws Rescue",
+                "organization_location": "Seattle, WA",
+                "organization_contact_email": "adopt@paws.example",
+                "email_status": "SENT",
+                "apply_url": "https://example.org/apply",
+                "apply_hint": "Finish the rescue questionnaire.",
+                "applicant_message": "We have a fenced yard and lots of time for decompression.",
+                "adoption": {
+                    "fee": "$225",
+                    "requirements": ["Requires a yard", "Good with kids"],
+                    "apply_url": "https://example.org/apply",
+                    "adoption_url": "https://example.org/adopt",
+                    "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
+                    "meet_pets": "Meet pets on weekends by appointment.",
+                    "common_application_accepted": True,
+                },
+                "journey": {
+                    "stage": "COMPLETE_RESCUE_FORM",
+                    "tone": "action_required",
+                    "label": "Finish the rescue's form",
+                    "summary": "Woofer tracked your interest, and Paws Rescue still needs its own application before review can really begin.",
+                    "primary_action": {
+                        "label": "Continue with the rescue",
+                        "href": "https://example.org/apply",
+                        "external": True,
+                    },
+                    "checklist": [
+                        {
+                            "title": "Complete the rescue's application",
+                            "body": "Finish the rescue questionnaire.",
+                        }
+                    ],
+                    "supporting_message": "Woofer keeps this application in your history so you can pick back up without losing momentum.",
+                },
+            },
+        }
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "items": [
+                    {
+                        "pet_id": str(uuid.uuid4()),
+                        "name": "Juniper",
+                        "species": "CAT",
+                        "age_group": "ADULT",
+                        "size": "S",
+                        "ai_description": "Curious and gentle.",
+                        "display": {
+                            "summary": "Curious and gentle.",
+                            "species_label": "Cat",
+                            "age_label": "Adult",
+                            "size_label": "Small",
+                        },
+                        "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                    },
+                    {
+                        "pet_id": str(uuid.uuid4()),
+                        "name": "Clover",
+                        "species": "DOG",
+                        "age_group": "YOUNG",
+                        "size": "M",
+                        "ai_description": "Steady and social.",
+                        "display": {
+                            "summary": "Steady and social.",
+                            "species_label": "Dog",
+                            "age_label": "Young",
+                            "size_label": "Medium",
+                        },
+                        "organization": {"name": "Second Chance", "location": "Tacoma, WA"},
+                    },
+                ]
+            },
+        }
+
+        response = self.client.post(
+            f"/pets/{pet_id}/apply/",
+            {"message": "We have a fenced yard and lots of time for decompression."},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_post.assert_called_once_with(
+            f"/api/v1/pets/{pet_id}/apply",
+            {"message": "We have a fenced yard and lots of time for decompression.", "payload": {}},
+        )
+        mock_api_get.assert_called_once_with("/api/v1/pets", params={"limit": 6, "mode": "best_match"})
+        self.assertContains(response, "Mabel is now on your tracker")
+        self.assertContains(response, "Finish the rescue")
+        self.assertContains(response, "Keep a few good options in view")
+        self.assertContains(response, "$225")
+        self.assertContains(response, "fenced yard and lots of time")
+        self.assertContains(response, "Juniper")
+        self.assertContains(response, "Clover")
+        self.assertContains(response, "Small")
+        self.assertContains(response, "Medium")
+
+    @patch("app.views.api_get")
+    @patch("app.views.api_post")
+    def test_apply_pet_rejects_message_longer_than_1000_chars(self, mock_api_post, mock_api_get):
+        pet_id = uuid.uuid4()
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "pet_id": str(pet_id),
+                "name": "Mabel",
+                "apply_hint": "Finish the rescue questionnaire.",
+                "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                "adoption": {
+                    "fee": "$225",
+                    "requirements": ["Requires a yard"],
+                    "apply_url": "https://example.org/apply",
+                    "adoption_url": "",
+                    "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
+                    "meet_pets": "",
+                    "common_application_accepted": False,
+                },
+            },
+        }
+
+        response = self.client.post(f"/pets/{pet_id}/apply/", {"message": "x" * 1001})
+
+        self.assertEqual(response.status_code, 400)
+        mock_api_post.assert_not_called()
+        mock_api_get.assert_called_once_with(f"/api/v1/pets/{pet_id}")
+        self.assertContains(response, "Keep your note under 1000 characters", status_code=400)
+
+    @patch("app.views.api_get")
+    def test_applications_renders_dashboard_and_actions(self, mock_api_get):
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "items": [
+                    {
+                        "application_id": str(uuid.uuid4()),
+                        "pet_id": str(uuid.uuid4()),
+                        "pet_name": "Mabel",
+                        "organization_name": "Paws Rescue",
+                        "organization_location": "Seattle, WA",
+                        "organization_contact_email": "adopt@paws.example",
+                        "email_status": "SENT",
+                        "created_at": "2026-04-11T17:22:00Z",
+                        "apply_url": "https://example.org/apply",
+                        "apply_hint": "Complete the full organization form.",
+                        "applicant_message": "We already have a fenced yard and flexible schedules.",
+                        "adoption": {
+                            "fee": "$225",
+                            "requirements": ["Requires a yard"],
+                            "apply_url": "https://example.org/apply",
+                            "adoption_url": "https://example.org/adopt",
+                            "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
+                            "meet_pets": "",
+                            "common_application_accepted": True,
+                        },
+                        "journey": {
+                            "stage": "COMPLETE_RESCUE_FORM",
+                            "tone": "action_required",
+                            "label": "Finish the rescue's form",
+                            "summary": "Woofer tracked your interest, and Paws Rescue still needs its own application before review can really begin.",
+                            "primary_action": {
+                                "label": "Continue with the rescue",
+                                "href": "https://example.org/apply",
+                                "external": True,
+                            },
+                            "checklist": [
+                                {"title": "Complete the rescue's application", "body": "Complete the full organization form."},
+                            ],
+                        },
+                    },
+                    {
+                        "application_id": str(uuid.uuid4()),
+                        "pet_id": str(uuid.uuid4()),
+                        "pet_name": "Juniper",
+                        "organization_name": "Northwest Rescue",
+                        "organization_location": "Portland, OR",
+                        "organization_contact_email": "hello@northwest.example",
+                        "email_status": "SENT",
+                        "created_at": "2026-04-10T11:15:00Z",
+                        "apply_url": "",
+                        "apply_hint": "",
+                        "applicant_message": "",
+                        "adoption": {
+                            "fee": "",
+                            "requirements": [],
+                            "apply_url": "",
+                            "adoption_url": "",
+                            "process_overview": "",
+                            "meet_pets": "",
+                            "common_application_accepted": False,
+                        },
+                        "journey": {
+                            "stage": "WAITING_ON_RESCUE",
+                            "tone": "waiting",
+                            "label": "Waiting on rescue review",
+                            "summary": "Your request is on file with Northwest Rescue. If they want to move forward, they will reach out directly.",
+                            "primary_action": None,
+                            "checklist": [
+                                {"title": "Watch for outreach", "body": "Check email and voicemail for next steps from the rescue."},
+                            ],
+                        },
+                    },
+                ]
+            },
+        }
+
+        response = self.client.get("/applications/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Your applications")
+        self.assertContains(response, "action needed")
+        self.assertContains(response, "waiting on rescues")
+        self.assertContains(response, "Finish the rescue")
+        self.assertContains(response, "Waiting on rescue review")
+        self.assertContains(response, "Continue with the rescue")
+        self.assertContains(response, "hello@northwest.example")
+        self.assertContains(response, "$225")
+        self.assertContains(response, "fenced yard")
+
+
+class ListingReviewViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_listing_review_renders_queue_and_transitions(self, mock_api_get):
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "summary": {
+                    "total_count": 2,
+                    "needs_review_count": 2,
+                    "pending_promotion_count": 1,
+                    "by_state": {"HELD": 1, "ALT_USAGE": 1},
+                    "by_kind": {"INCOMPLETE": 1, "FOSTER_APPEAL": 1},
+                },
+                "filters": {"publish_state": "HELD", "listing_kind": "", "source": "", "limit": 25},
+                "items": [
+                    {
+                        "listing_id": str(uuid.uuid4()),
+                        "source": "RESCUEGROUPS",
+                        "external_id": "held-1",
+                        "pet_name": "NYMERIA",
+                        "publish_state": "HELD",
+                        "listing_kind": "INCOMPLETE",
+                        "quality_flags": ["EMPTY_DESCRIPTION"],
+                        "needs_review": True,
+                        "clean_eval_streak": 0,
+                        "photo_count": 1,
+                        "has_description": False,
+                        "last_seen_at": "2026-04-12T09:00:00Z",
+                        "updated_at": "2026-04-12T09:05:00Z",
+                        "latest_transition": {
+                            "transition_kind": "DEMOTED",
+                            "note": "Published listing regressed below Woofer's minimum quality bar and was held.",
+                            "created_at": "2026-04-12T09:05:00Z",
+                        },
+                    }
+                ],
+                "recent_events": [
+                    {
+                        "event_id": str(uuid.uuid4()),
+                        "source": "RESCUEGROUPS",
+                        "external_id": "held-1",
+                        "transition_kind": "DEMOTED",
+                        "decision_source": "INGEST",
+                        "from_publish_state": "PUBLISHED",
+                        "to_publish_state": "HELD",
+                        "to_listing_kind": "INCOMPLETE",
+                        "quality_flags": ["EMPTY_DESCRIPTION"],
+                        "note": "Published listing regressed below Woofer's minimum quality bar and was held.",
+                        "created_at": "2026-04-12T09:05:00Z",
+                    }
+                ],
+            },
+        }
+
+        response = self.client.get("/review/listings/?publish_state=HELD")
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_get.assert_called_once_with(
+            "/api/v1/dashboard/listing-review",
+            params={"publish_state": "HELD"},
+        )
+        self.assertContains(response, "Listing Review")
+        self.assertContains(response, "NYMERIA")
+        self.assertContains(response, "pending promotion")
+        self.assertContains(response, "Recent transitions")
+
+
+class PetDetailViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_pet_detail_shows_remove_when_pet_is_saved(self, mock_api_get):
+        pet_id = str(uuid.uuid4())
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "pet_id": pet_id,
+                    "name": "Mabel",
+                    "species": "DOG",
+                    "age_group": "ADULT",
+                    "size": "M",
+                    "sex": "F",
+                    "photos": [],
+                    "raw_description": "",
+                    "ai_description": "Calm and affectionate.",
+                    "display": {
+                        "summary": "Calm and affectionate.",
+                        "breed_label": "German Shepherd mix",
+                        "facts": [
+                            {"label": "Breed", "value": "German Shepherd mix"},
+                            {"label": "Age", "value": "Adult"},
+                        ],
+                        "description_paragraphs": [
+                            "Mabel settles in quickly and loves a steady routine."
+                        ],
+                        "has_rescue_notes": False,
+                    },
+                    "temperament_tags": ["gentle"],
+                    "why_shown": ["LONG_STAY_BOOST"],
+                    "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                    "apply_url": "https://example.org/apply",
+                    "apply_hint": "Expect a foster interview next.",
+                    "adoption": {
+                        "fee": "$225",
+                        "requirements": ["Requires a yard"],
+                        "apply_url": "https://example.org/apply",
+                        "adoption_url": "https://example.org/adopt",
+                        "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
+                        "process_paragraphs": [
+                            "Complete the rescue questionnaire and schedule a meet-and-greet.",
+                            "Local adoption only with a home visit requirement.",
+                        ],
+                        "meet_pets": "",
+                        "common_application_accepted": True,
+                    },
+                },
+            },
+            {"ok": True, "data": {"items": [{"pet": {"pet_id": pet_id}}]}},
+        ]
+
+        response = self.client.get(f"/pets/{pet_id}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Unlike")
+        self.assertContains(response, "Apply with Woofer")
+        self.assertContains(response, "At a glance")
+        self.assertContains(response, "About this pet")
+        self.assertContains(response, "Application details")
+        self.assertContains(response, "Local adoption only with a home visit requirement.")
+        self.assertContains(response, "Adoption fee")
+        self.assertContains(response, "Why Woofer surfaced this pet")
+        self.assertContains(response, 'class="detail-bullets"')
+        self.assertNotContains(response, 'class="fact-item"')
+
+    @patch("app.views.api_get")
+    def test_pet_detail_renders_inline_gallery_for_multiple_photos(self, mock_api_get):
+        pet_id = str(uuid.uuid4())
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "pet_id": pet_id,
+                    "name": "Mabel",
+                    "species": "DOG",
+                    "age_group": "ADULT",
+                    "size": "M",
+                    "sex": "F",
+                    "photos": [
+                        "https://example.org/mabel-1.jpg",
+                        "https://example.org/mabel-2.jpg",
+                        "https://example.org/mabel-3.jpg",
+                    ],
+                    "raw_description": "",
+                    "ai_description": "Calm and affectionate.",
+                    "display": {
+                        "summary": "Calm and affectionate.",
+                        "breed_label": "German Shepherd mix",
+                        "facts": [{"label": "Breed", "value": "German Shepherd mix"}],
+                        "description_paragraphs": [],
+                        "has_rescue_notes": False,
+                    },
+                    "temperament_tags": ["gentle"],
+                    "why_shown": ["LONG_STAY_BOOST"],
+                    "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                    "apply_url": "https://example.org/apply",
+                    "apply_hint": "Expect a foster interview next.",
+                    "adoption": {
+                        "fee": "$225",
+                        "requirements": ["Requires a yard"],
+                        "apply_url": "https://example.org/apply",
+                        "adoption_url": "https://example.org/adopt",
+                        "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
+                        "process_paragraphs": ["Complete the rescue questionnaire and schedule a meet-and-greet."],
+                        "meet_pets": "",
+                        "common_application_accepted": True,
+                    },
+                },
+            },
+            {"ok": True, "data": {"items": []}},
+        ]
+
+        response = self.client.get(f"/pets/{pet_id}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-gallery')
+        self.assertContains(response, "Open larger photo view of Mabel")
+        self.assertContains(response, "Photo 1 of 3")
+        self.assertContains(response, "Show photo 3 of Mabel")
+        self.assertContains(response, "pet_gallery.js")
+        self.assertNotContains(response, "noopener noreferrer")
+
+    @patch("app.views.api_get")
+    def test_pet_detail_renders_short_profile_note_and_default_process(self, mock_api_get):
+        pet_id = str(uuid.uuid4())
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "pet_id": pet_id,
+                    "name": "Nancy",
+                    "species": "DOG",
+                    "age_group": "SENIOR",
+                    "size": "M",
+                    "sex": "F",
+                    "photos": [],
+                    "raw_description": "",
+                    "ai_description": "A pup with their own vibe. Ready to meet a new sidekick.",
+                    "display": {
+                        "summary": "A pup with their own vibe. Ready to meet a new sidekick.",
+                        "breed_label": "American Bulldog",
+                        "facts": [{"label": "Breed", "value": "American Bulldog"}],
+                        "description_paragraphs": [],
+                        "detail_note": "This rescue shared a shorter profile for now, so Woofer is leading with the clearest details available.",
+                        "has_rescue_notes": False,
+                    },
+                    "temperament_tags": [],
+                    "why_shown": [],
+                    "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                    "apply_url": "",
+                    "apply_hint": "",
+                    "adoption": {
+                        "fee": "",
+                        "requirements": [],
+                        "apply_url": "",
+                        "adoption_url": "",
+                        "process_overview": "Apply through Woofer to let Paws Rescue know you're interested.",
+                        "process_paragraphs": [
+                            "Apply through Woofer to let Paws Rescue know you're interested.",
+                            "The rescue reviews fit and reaches out directly if they want to move forward.",
+                            "Woofer keeps the handoff in your application history so it is easy to pick back up.",
+                        ],
+                        "has_provider_process": False,
+                        "meet_pets": "",
+                        "common_application_accepted": False,
+                    },
+                },
+            },
+            {"ok": True, "data": {"items": []}},
+        ]
+
+        response = self.client.get(f"/pets/{pet_id}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "This rescue shared a shorter profile for now")
+        self.assertContains(response, "The rescue reviews fit and reaches out directly if they want to move forward.")
+
+    @patch("app.views.api_get")
+    def test_pet_detail_unavailable_renders_guided_state(self, mock_api_get):
+        pet_id = str(uuid.uuid4())
+        mock_api_get.side_effect = WooferAPIError(
+            404,
+            {
+                "ok": False,
+                "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Pet not found.",
+                },
+                "request_id": "req_pet_404",
+            },
+        )
+
+        response = self.client.get(f"/pets/{pet_id}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "This pet isn't available in Woofer right now.")
+        self.assertContains(response, "Open likes")
+        self.assertNotContains(response, "Pet not found.")

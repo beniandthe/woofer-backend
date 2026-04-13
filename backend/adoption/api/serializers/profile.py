@@ -1,8 +1,10 @@
 from rest_framework import serializers
 from adoption.models import AdopterProfile
+from adoption.profile_preferences import normalize_profile_preferences
 
 class AdopterProfileSerializer(serializers.ModelSerializer):
-    user_id = serializers.UUIDField(source="user.id", read_only=True)
+    user_id = serializers.CharField(read_only=True)
+    last_home_visit_at = serializers.DateTimeField(read_only=True)
 
     class Meta:
         model = AdopterProfile
@@ -16,4 +18,11 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
             "experience_level",
             "preferences",
             "home_postal_code",
+            "last_home_visit_at",
         ]
+
+    def validate_home_postal_code(self, value):
+        return (value or "").strip()
+
+    def validate_preferences(self, value):
+        return normalize_profile_preferences(value)

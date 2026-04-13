@@ -20,6 +20,10 @@ class ProviderOrg:
     city: Optional[str] = None
     state: Optional[str] = None
     postal_code: Optional[str] = None
+    adoption_process: Optional[str] = None
+    adoption_url: Optional[str] = None
+    meet_pets: Optional[str] = None
+    is_common_application_accepted: Optional[bool] = None
     raw: Dict[str, Any] = field(default_factory=dict)  # for debugging/traceability only
 
 
@@ -51,6 +55,8 @@ class ProviderPet:
 
     apply_url: Optional[str] = None
     apply_hint: Optional[str] = None
+    adoption_fee: Optional[str] = None
+    adoption_requirements: list[str] = field(default_factory=list)
     
     raw: Dict[str, Any] = field(default_factory=dict)  # traceability only
 

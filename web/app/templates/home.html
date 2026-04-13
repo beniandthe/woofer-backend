@@ -1,150 +1,204 @@
-<!doctype html>
-<html>
+{% extends "base.html" %}
 {% load woofer_extras %}
-<p style="margin-top: 10px;">
-    <small>
-        We sometimes boost pets who may be overlooked or have waited longer, so every pet gets a fair chance to be seen.
-    </small>
-</p>
 
-{% if request.GET.msg == "liked" %}
-<p><strong>Liked.</strong> We’ll notify the organization.</p>
+{% block title %}Woofer{% endblock %}
 
-{% elif request.GET.msg == "already_liked" %}
-<p><strong>Already liked.</strong></p>
-{% endif %}
-
-{% if request.GET.msg == "passed" %}
-<p>Passed: Showing you someone new.</p>
-{% endif %}
-
-<h1>Woofer</h1>
-<p>
-    Browse adoptable pets from local rescues.
-    When you like a pet, we’ll notify the organization.
-    Applying does not guarantee adoption — rescues follow up directly.
-</p>
-
-<p>
-    <a href="/foster/">Foster</a> |
-    <a href="/learn/">Learn</a> |
-    <a href="/stories/">Stories</a> |
-    <a href="/community/">Community</a> |
-    <a href="/interests/">Saved</a> |
-    <a href="/applications/">My Applications</a> |
-    <a href="/profile/">Profile</a>
-</p>
-
-<h2>Pets Feed</h2>
-
-{% if api_result.ok %}
-  {% with items=api_result.data.items %}
-    {% if items %}
-<ul>
-    {% for pet in items %}
-    <li style="margin-bottom: 16px; padding: 12px; border: 1px solid #333; border-radius: 10px;">
-        <strong><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
-        {% if pet.photos and pet.photos.0 %}
-        <div style="margin-top: 8px; width: 320px; max-width: 100%; height: 200px; overflow: hidden; border-radius: 10px; border: 1px solid #333; background: #f2f2f2; position: relative;">
-            <a href="/pets/{{ pet.pet_id }}/">
-                <img src="{{ pet.photos.0 }}"
-                     alt="Photo of {{ pet.name }}"
-                     style="width: 100%; height: 100%; object-fit: cover; display: block;"
-                     loading="lazy"
-                     decoding="async"
-                     fetchpriority="low"
-                     referrerpolicy="no-referrer" />
-            </a>
-        </div>
-        {% else %}
-        <div style="margin-top: 8px;">
-            <div style="width: 320px; max-width: 100%; height: 200px; border-radius: 10px; border: 1px dashed #999; display:flex; align-items:center; justify-content:center;">
-                <small>No photo yet</small>
-            </div>
-        </div>
-        {% endif %}
-        {% if pet.organization %}
-        — <em>{{ pet.organization.name }}</em>
-        {% endif %}
-
-        {% if pet.ai_description %}
-        <div style="margin-top: 8px;">
-            <small>{{ pet.ai_description }}</small>
-            {% else %}
-            <p><em>A little mystery pup — details coming soon.</em></p>
-        </div>
-        {% endif %}
-
-        {% if pet.organization %}
-        {% if pet.pet_id in liked_ids %}
-        <div style="margin-top: 6px;">
-            <small><strong>Liked ✓</strong></small>
-        </div>
-        {% endif %}
-
-        <div style="display:flex; gap:8px; margin-top:8px;">
-            {% if pet.pet_id not in liked_ids %}
-            <form method="post" action="{% url 'like_pet' pet.pet_id %}">
-                {% csrf_token %}
-                <button type="submit">Like</button>
-            </form>
-            {% endif %}
-
-            <form method="post" action="{% url 'pet_apply' pet.pet_id %}">
-                {% csrf_token %}
-                <button type="submit">Apply</button>
-            </form>
-
-            <form method="post" action="/pets/{{ pet.pet_id }}/pass/" style="display:inline;">
-                {% csrf_token %}
-                <button type="submit">Pass</button>
-            </form>
-        </div>
-        {% endif %}
-
-        {% if pet.why_shown %}
-        <div style="margin-top: 8px; opacity: 0.9;">
-            <small><strong>Why you’re seeing this:</strong></small>
-
-            <div style="margin-top: 6px;">
-                {% for reason in pet.why_shown %}
-                {% with info=why_shown_copy|get_item:reason %}
-                <span style="display:inline-block; padding:2px 8px; margin:2px; border:1px solid #999; border-radius:999px;">
-                    {{ info.label|default:reason }}
-                </span>
-                {% endwith %}
-                {% endfor %}
-            </div>
-
-            <div style="margin-top: 6px;">
-                {% for reason in pet.why_shown %}
-                {% with info=why_shown_copy|get_item:reason %}
-                <div style="margin: 2px 0;">
-                    <small>{{ info.blurb|default:"" }}</small>
-                </div>
-                {% endwith %}
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-    </li>
-    {% endfor %}
-</ul>
-    {% else %}
-<p><strong>You’re caught up.</strong></p>
-<p>
-    <small>
-        We don’t have any new pets to show right now based on your current profile and what you’ve already liked/applied/passed.
-    </small>
-</p>
-
-<ul>
-    <li><a href="/profile/">Adjust your profile (distance, ZIP, etc.)</a></li>
-    <li><a href="/interests/">Review your saved pets</a></li>
-    <li><a href="/applications/">Review your applications</a></li>
-</ul>
+{% block content %}
+    {% if request.GET.msg == "liked" %}
+    <div class="notice"><strong>Liked.</strong> We'll keep this pet easy to find again while you compare.</div>
+    {% elif request.GET.msg == "already_liked" %}
+    <div class="notice"><strong>Already liked.</strong> This pet is already in your likes.</div>
+    {% elif request.GET.msg == "removed" %}
+    <div class="notice"><strong>Removed from likes.</strong> You can always like this pet again later.</div>
     {% endif %}
-  {% endwith %}
-{% else %}
-<p>API returned ok=false</p>
-{% endif %}
+
+    {% if request.GET.msg == "passed" %}
+    <div class="notice"><strong>Thanks for the feedback.</strong> Woofer will use it to look for better fits and help this pet reach the right home.</div>
+    {% endif %}
+
+    <section class="page-hero">
+        <p class="eyebrow">Alpha Build</p>
+        <h1 class="page-title">Woofer</h1>
+        <p class="page-subtitle">
+            Meet adoptable pets with a little more heart. Woofer keeps overlooked animals in view,
+            looks for real fit, and helps you keep moving when one starts to feel right.
+        </p>
+
+        {% with summary=home_dashboard.application_summary %}
+            {% if home_dashboard.new_match_count or summary.action_required_count or home_dashboard.shortlist_count %}
+            <div class="metric-strip">
+                {% if home_dashboard.new_match_count %}
+                <a class="metric-chip" href="/?mode=newest">
+                    <strong>{{ home_dashboard.new_match_count }}</strong>
+                    new match{{ home_dashboard.new_match_count|pluralize }} since your last visit
+                </a>
+                {% endif %}
+                {% if summary.action_required_count %}
+                <a class="metric-chip" href="/applications/">
+                    {% if summary.action_required_count == 1 %}
+                    <strong>1</strong>
+                    application needs attention
+                    {% else %}
+                    <strong>{{ summary.action_required_count }}</strong>
+                    applications need attention
+                    {% endif %}
+                </a>
+                {% endif %}
+                {% if home_dashboard.shortlist_count %}
+                <a class="metric-chip" href="/likes/">
+                    <strong>{{ home_dashboard.shortlist_count }}</strong>
+                    pet{{ home_dashboard.shortlist_count|pluralize }} liked
+                </a>
+                {% endif %}
+            </div>
+            {% endif %}
+        {% endwith %}
+    </section>
+
+    {% if home_dashboard.new_matches %}
+    <section class="panel stack">
+        <div>
+            <h2 class="section-title">New since your last visit</h2>
+            <p class="section-copy">Fresh faces worth a look while they're still new to the feed.</p>
+        </div>
+
+        <div class="grid-cards">
+            {% for pet in home_dashboard.new_matches %}
+            <article class="mini-card">
+                <strong><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
+                <div class="meta-line">
+                    {{ pet.display.species_label|default:pet.species|title }}{% if pet.display.age_label or pet.age_group %} · {{ pet.display.age_label|default:pet.age_group|title }}{% endif %}{% if pet.display.size_label or pet.size %} · {{ pet.display.size_label|default:pet.size }}{% endif %}
+                </div>
+                {% if pet.organization %}
+                <div class="meta-line">
+                    {{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}
+                </div>
+                {% endif %}
+                {% if pet.display.summary or pet.ai_description %}
+                <p style="margin-bottom: 0;">{{ pet.display.summary|default:pet.ai_description }}</p>
+                {% endif %}
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="panel stack">
+        <div>
+            <h2 class="section-title">{{ selected_feed_mode.label }}</h2>
+            <p class="section-copy">{{ selected_feed_mode.blurb }}</p>
+            {% if feed_mode_note %}
+            <p class="section-copy">{{ feed_mode_note }}</p>
+            {% endif %}
+        </div>
+
+        <div class="mode-tabs">
+            {% for mode in feed_modes %}
+            <a href="{{ mode.href }}" class="mode-tab {% if mode.selected %}is-active{% endif %}" {% if mode.selected %}aria-current="page"{% endif %}>
+                {{ mode.label }}
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+
+    {% if api_result.ok %}
+        {% with items=api_result.data.items %}
+            {% if items %}
+            <ul class="feed-grid">
+                {% for pet in items %}
+                <li class="card">
+                    {% if pet.photos and pet.photos.0 %}
+                    <div class="card-photo">
+                        <a href="/pets/{{ pet.pet_id }}/">
+                            <img src="{{ pet.photos.0 }}"
+                                 alt="Photo of {{ pet.name }}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 fetchpriority="low"
+                                 referrerpolicy="no-referrer" />
+                        </a>
+                    </div>
+                    {% else %}
+                    <div class="card-photo" style="display: flex; align-items: center; justify-content: center;">
+                        <small>Photo coming soon</small>
+                    </div>
+                    {% endif %}
+
+                    <div class="stack" style="gap: 10px;">
+                        <div>
+                            <strong style="font-size: 1.2rem;"><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
+                            <div class="meta-line">
+                                {{ pet.display.species_label|default:pet.species|title }}
+                                {% if pet.display.age_label or pet.age_group %} · {{ pet.display.age_label|default:pet.age_group|title }}{% endif %}
+                                {% if pet.display.size_label or pet.size %} · {{ pet.display.size_label|default:pet.size }}{% endif %}
+                            </div>
+                            {% if pet.organization %}
+                            <div class="meta-line">
+                                {{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        {% if pet.display.summary or pet.ai_description %}
+                        <p style="margin: 0;">{{ pet.display.summary|default:pet.ai_description }}</p>
+                        {% else %}
+                        <p style="margin: 0;"><em>This rescue has shared the basics so far, and more details may still be on the way.</em></p>
+                        {% endif %}
+
+                        {% if pet.pet_id in liked_ids %}
+                        <div>
+                            <span class="pill">Liked</span>
+                        </div>
+                        {% endif %}
+
+                        {% if pet.why_shown %}
+                        <div>
+                            {% for reason in pet.why_shown %}
+                            {% with info=why_shown_copy|get_item:reason %}
+                            <span class="pill">{{ info.label|default:reason }}</span>
+                            {% endwith %}
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
+                        <div class="actions">
+                            {% if pet.pet_id in liked_ids %}
+                            <form method="post" action="{% url 'unlike_pet' pet.pet_id %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                                <button type="submit" class="secondary">Unlike</button>
+                            </form>
+                            {% else %}
+                            <form method="post" action="{% url 'like_pet' pet.pet_id %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                                <button type="submit">Like</button>
+                            </form>
+                            {% endif %}
+
+                            <a class="button" href="{% url 'pet_apply' pet.pet_id %}">Apply with Woofer</a>
+                            <a class="button secondary" href="{% url 'pass_pet' pet.pet_id %}?next={{ request.get_full_path|urlencode }}">Pass for now</a>
+                        </div>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <section class="panel empty-state">
+                <p><strong>You're all caught up for now.</strong></p>
+                <p class="muted">
+                    Woofer does not have another strong fit to show right this second based on your profile and the pets you've already explored.
+                </p>
+                <div class="actions">
+                    <a class="button secondary" href="/profile/">Update match profile</a>
+                    <a class="button secondary" href="/applications/">Open applications</a>
+                </div>
+            </section>
+            {% endif %}
+        {% endwith %}
+    {% else %}
+    <section class="panel empty-state">
+        <p><strong>API returned ok=false.</strong></p>
+    </section>
+    {% endif %}
+{% endblock %}

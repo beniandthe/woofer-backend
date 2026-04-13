@@ -60,10 +60,23 @@ class NotificationService:
             pet = app.pet
             org = pet.organization
             user = app.user
+            display_name = (
+                (user.get_full_name() or "").strip()
+                or getattr(user, "username", None)
+                or "An adopter"
+            )
+            applicant_message = (app.payload or {}).get("message", "")
 
             payload = dict(app.payload or {})
             payload["application_id"] = str(app.application_id)
             payload["email_status"] = app.email_status
+            payload["email_subject"] = f"{display_name} wants to adopt {pet.name} through Woofer"
+            payload["email_body"] = (
+                f"{display_name} wants to adopt {pet.name} through Woofer.\n\n"
+                f"Organization: {org.name}\n"
+                f"Applicant email: {getattr(user, 'email', '') or 'Not provided'}\n\n"
+                f"Applicant message:\n{applicant_message or 'No personal note provided.'}"
+            )
             logger.info("WooferApplicationEmailStub %s", payload)
 
             app.email_status = Application.EmailStatus.SENT

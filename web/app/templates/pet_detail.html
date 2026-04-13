@@ -1,141 +1,290 @@
-<!doctype html>
-<html>
-<head>
-    <meta charset="utf-8" />
-    <title>
-        {% if pet %}Woofer - {{ pet.name }}{% else %}Woofer - Pet{% endif %}
-    </title>
-</head>
-<body style="font-family: system-ui, sans-serif; margin: 0; padding: 24px; max-width: 960px;">
-    <p style="margin-top: 0;">
-        <a href="/">Back to feed</a> |
-        <a href="/foster/">Foster</a> |
-        <a href="/learn/">Learn</a> |
-        <a href="/stories/">Stories</a> |
-        <a href="/community/">Community</a> |
-        <a href="/interests/">Saved</a> |
-        <a href="/applications/">My Applications</a> |
-        <a href="/profile/">Profile</a>
-    </p>
+{% extends "base.html" %}
+{% load static woofer_extras %}
 
-    {% if error %}
-    <h1>Could not load pet</h1>
-    <pre style="white-space: pre-wrap;">{{ error }}</pre>
+{% block title %}{% if pet %}Woofer - {{ pet.name }}{% else %}Woofer - Pet{% endif %}{% endblock %}
 
-    {% elif pet %}
-    <h1 style="margin-bottom: 8px;">{{ pet.name }}</h1>
-
-    {% if pet.organization %}
-    <p style="margin-top: 0;">
-        <em>{{ pet.organization.name }}</em>{% if pet.organization.location %} — {{ pet.organization.location }}{% endif %}
-    </p>
+{% block content %}
+    {% if request.GET.msg == "liked" %}
+    <div class="notice"><strong>Liked.</strong> This pet is now easy to come back to while you compare.</div>
+    {% elif request.GET.msg == "already_liked" %}
+    <div class="notice"><strong>Already liked.</strong> This pet is already in your likes.</div>
+    {% elif request.GET.msg == "removed" %}
+    <div class="notice"><strong>Removed from likes.</strong> You can always like them again later.</div>
     {% endif %}
 
-    {% if pet.photos and pet.photos.0 %}
-    <div style="width: 720px; max-width: 100%;">
-        <div style="width: 100%; height: 420px; overflow: hidden; border-radius: 12px; border: 1px solid #333; background: #f2f2f2;">
-            <img src="{{ pet.photos.0 }}"
-                 alt="Photo of {{ pet.name }}"
-                 style="width: 100%; height: 100%; object-fit: cover; display: block;"
-                 loading="eager"
-                 decoding="async"
-                 referrerpolicy="no-referrer" />
-        </div>
-
-        {% if pet.photos|length > 1 %}
-        <div style="margin-top: 10px; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px;">
-            {% for url in pet.photos %}
-            {% if not forloop.first %}
-            <a href="{{ url }}" target="_blank" rel="noopener noreferrer" style="flex: 0 0 auto;">
-                <img src="{{ url }}"
-                     alt="Thumbnail for {{ pet.name }}"
-                     style="width: 110px; height: 82px; object-fit: cover; border-radius: 10px; border: 1px solid #333; display: block;"
-                     loading="lazy"
-                     decoding="async"
-                     referrerpolicy="no-referrer" />
-            </a>
-            {% endif %}
-            {% endfor %}
-        </div>
-        {% endif %}
-    </div>
-    {% else %}
-    <div style="width: 720px; max-width: 100%; height: 420px; border-radius: 12px; border: 1px dashed #999; display: flex; align-items: center; justify-content: center;">
-        <small>No photo yet</small>
-    </div>
-    {% endif %}
-
-    <div style="margin-top: 16px;">
-        <p>
-            {% if pet.age_group %}<strong>Age:</strong> {{ pet.age_group }}{% endif %}
-            {% if pet.size %} | <strong>Size:</strong> {{ pet.size }}{% endif %}
-            {% if pet.sex %} | <strong>Sex:</strong> {{ pet.sex }}{% endif %}
-        </p>
-
-        {% if pet.ai_description %}
-        <p><strong>About:</strong> {{ pet.ai_description }}</p>
-        {% endif %}
-
-        {% if pet.temperament_tags %}
-        <div style="margin-top: 8px;">
-            {% for t in pet.temperament_tags %}
-            <span style="display: inline-block; padding: 2px 8px; margin: 2px; border: 1px solid #999; border-radius: 999px;">
-                {{ t }}
-            </span>
-            {% endfor %}
-        </div>
-        {% endif %}
-
-        {% if pet.raw_description %}
-        <div style="margin-top: 10px; white-space: pre-wrap;">
-            <small>{{ pet.raw_description }}</small>
-        </div>
-        {% endif %}
-    </div>
-
-    <div style="margin-top: 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-        {% if pet.apply_url %}
-        <a href="{{ pet.apply_url }}" target="_blank" rel="noopener noreferrer">
-            <button type="button">Apply</button>
-        </a>
-        {% if pet.apply_hint %}
-        <small>{{ pet.apply_hint }}</small>
-        {% endif %}
-        {% else %}
-        <small>{{ pet.apply_hint|default:"Apply via the rescue directly (link not provided)." }}</small>
-        {% endif %}
-    </div>
-
-    <hr style="margin: 28px 0;" />
-
-    <section>
-        <h2 style="margin-bottom: 10px;">Share this pet</h2>
-        <p style="max-width: 720px;">
-            Help this pet get seen by sending their page to a friend, partner, or family member.
-        </p>
-
-        <div style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-            <input id="share-url"
-                   type="text"
-                   value="{{ share_url }}"
-                   readonly
-                   style="width: 520px; max-width: 100%; padding: 8px; border: 1px solid #999; border-radius: 8px;" />
-
-            <button type="button"
-                    onclick="navigator.clipboard.writeText(document.getElementById('share-url').value)">
-                Copy link
-            </button>
-
-            <a href="mailto:?subject=Meet {{ pet.name|urlencode }} on Woofer&body=I thought you might want to see this pet:%20{{ share_url|urlencode }}">
-                Email this pet
-            </a>
+    {% if error and is_unavailable %}
+    <section class="panel empty-state">
+        <p><strong>This pet isn't available in Woofer right now.</strong></p>
+        <p class="muted">They may have been adopted, paused by the rescue, or held while their details are being refreshed.</p>
+        <div class="actions">
+            <a class="button secondary" href="/">Back to feed</a>
+            <a class="button secondary" href="/likes/">Open likes</a>
         </div>
     </section>
+    {% elif error %}
+    <section class="panel empty-state">
+        <p><strong>We couldn't load this pet just now.</strong></p>
+        <p class="muted">{{ error.message|default:"Woofer ran into a temporary issue while opening this profile." }}</p>
+        <div class="actions">
+            <a class="button secondary" href="/">Back to feed</a>
+        </div>
+    </section>
+    {% elif pet %}
+    <section class="page-hero">
+        <p class="eyebrow">Pet Detail</p>
+        <h1 class="page-title">{{ pet.name }}</h1>
+        {% if pet.organization %}
+        <p class="page-subtitle">{{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}</p>
+        {% endif %}
+    </section>
 
+    <div class="grid-two">
+        <section class="stack">
+            {% if pet.photos and pet.photos.0 %}
+            <div class="panel">
+                {% if pet.photos|length > 1 %}
+                <div class="gallery" data-gallery data-pet-name="{{ pet.name }}" data-initial-index="0">
+                    <div class="gallery-stage">
+                        <button type="button" class="gallery-nav gallery-nav--prev" data-gallery-prev aria-label="Show previous photo">
+                            &larr;
+                        </button>
+                        <button type="button" class="gallery-open photo-frame" data-gallery-open aria-label="Open larger photo view of {{ pet.name }}" style="aspect-ratio: 16 / 10;">
+                            <img src="{{ pet.photos.0 }}"
+                                 alt="{{ pet.name }} photo 1"
+                                 data-gallery-image
+                                 loading="eager"
+                                 decoding="async"
+                                 referrerpolicy="no-referrer" />
+                        </button>
+                        <button type="button" class="gallery-nav gallery-nav--next" data-gallery-next aria-label="Show next photo">
+                            &rarr;
+                        </button>
+                        <div class="gallery-status" data-gallery-counter>Photo 1 of {{ pet.photos|length }}</div>
+                    </div>
+
+                    <div class="gallery-thumbs" aria-label="Photo thumbnails">
+                        {% for url in pet.photos %}
+                        <button type="button"
+                                class="gallery-thumb{% if forloop.first %} is-active{% endif %}"
+                                data-gallery-thumb
+                                data-src="{{ url }}"
+                                aria-label="Show photo {{ forloop.counter }} of {{ pet.name }}"
+                                aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
+                            <img src="{{ url }}"
+                                 alt="{{ pet.name }} thumbnail {{ forloop.counter }}"
+                                 loading="lazy"
+                                 decoding="async"
+                                 referrerpolicy="no-referrer" />
+                        </button>
+                        {% endfor %}
+                    </div>
+
+                    <div class="lightbox" data-gallery-lightbox hidden>
+                        <button type="button" class="lightbox-backdrop" data-gallery-close aria-label="Close photo viewer"></button>
+                        <div class="lightbox-dialog" role="dialog" aria-modal="true" aria-label="{{ pet.name }} photo gallery">
+                            <div class="lightbox-toolbar">
+                                <strong data-gallery-lightbox-counter>Photo 1 of {{ pet.photos|length }}</strong>
+                                <button type="button" class="gallery-close" data-gallery-close aria-label="Close photo viewer">Close</button>
+                            </div>
+                            <div class="lightbox-frame">
+                                <button type="button" class="gallery-nav gallery-nav--prev" data-gallery-prev aria-label="Show previous photo">
+                                    &larr;
+                                </button>
+                                <img src="{{ pet.photos.0 }}"
+                                     alt="{{ pet.name }} photo 1"
+                                     class="lightbox-image"
+                                     data-gallery-lightbox-image
+                                     loading="lazy"
+                                     decoding="async"
+                                     referrerpolicy="no-referrer" />
+                                <button type="button" class="gallery-nav gallery-nav--next" data-gallery-next aria-label="Show next photo">
+                                    &rarr;
+                                </button>
+                            </div>
+                            <p class="lightbox-caption" data-gallery-lightbox-caption>{{ pet.name }} photo 1</p>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <div class="photo-frame" style="aspect-ratio: 16 / 10;">
+                    <img src="{{ pet.photos.0 }}"
+                         alt="Photo of {{ pet.name }}"
+                         loading="eager"
+                         decoding="async"
+                         referrerpolicy="no-referrer" />
+                </div>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="panel">
+                <div class="photo-frame" style="aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center;">
+                    <small>No photo yet</small>
+                </div>
+            </div>
+            {% endif %}
+
+            <section class="panel stack">
+                {% if pet.display.facts %}
+                <div>
+                    <h2 class="section-title">At a glance</h2>
+                    <ul class="detail-bullets">
+                        {% for fact in pet.display.facts %}
+                        <li>
+                            <span class="detail-bullet-label">{{ fact.label }}:</span>
+                            <span>{{ fact.value }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                {% if pet.display.summary %}
+                <p class="lead-copy">{{ pet.display.summary }}</p>
+                {% endif %}
+
+                {% if pet.display.detail_note %}
+                <p class="section-copy" style="margin: 0;">{{ pet.display.detail_note }}</p>
+                {% endif %}
+
+                {% if pet.temperament_tags %}
+                <div>
+                    <h2 class="section-title">Temperament</h2>
+                    <div class="metric-strip">
+                        {% for t in pet.temperament_tags %}
+                        <span class="pill">{{ t }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if pet.display.description_paragraphs %}
+                <div class="article-stack">
+                    <h2 class="section-title">About this pet</h2>
+                    {% for paragraph in pet.display.description_paragraphs %}
+                    <p class="detail-paragraph">{{ paragraph }}</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </section>
+
+            {% if pet.why_shown %}
+            <section class="panel stack">
+                <div>
+                    <h2 class="section-title">Why Woofer surfaced this pet</h2>
+                </div>
+                <div class="metric-strip">
+                    {% for reason in pet.why_shown %}
+                    {% with info=why_shown_copy|get_item:reason %}
+                    <span class="pill">{{ info.label|default:reason }}</span>
+                    {% endwith %}
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+        </section>
+
+        <aside class="stack">
+            <section class="panel stack">
+                <div class="actions">
+                    {% if is_saved %}
+                    <span class="pill">Liked</span>
+                    <form method="post" action="{% url 'unlike_pet' pet.pet_id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                        <button type="submit" class="secondary">Unlike</button>
+                    </form>
+                    {% else %}
+                    <form method="post" action="{% url 'like_pet' pet.pet_id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                        <button type="submit">Like</button>
+                    </form>
+                    {% endif %}
+                    <a class="button" href="{% url 'pet_apply' pet.pet_id %}">Apply with Woofer</a>
+                    <a class="button secondary" href="{% url 'pass_pet' pet.pet_id %}?next={{ '/'|urlencode }}">Pass for now</a>
+                </div>
+
+                <p class="section-copy" style="margin: 0;">
+                    Woofer keeps your place in the process and helps you take the next step with the rescue.
+                    {% if pet.apply_hint %}<br /><strong>Next:</strong> {{ pet.apply_hint }}{% endif %}
+                </p>
+            </section>
+
+            {% if pet.adoption.fee or pet.adoption.process_paragraphs or pet.adoption.requirements or pet.adoption.common_application_accepted or pet.adoption.apply_url or pet.adoption.adoption_url or pet.adoption.meet_pets %}
+            <section class="panel stack">
+                <div>
+                    <h2 class="section-title">Application details</h2>
+                </div>
+
+                {% if pet.adoption.fee %}
+                <ul class="detail-bullets detail-bullets--compact">
+                    <li>
+                        <span class="detail-bullet-label">Adoption fee:</span>
+                        <span>{{ pet.adoption.fee }}</span>
+                    </li>
+                </ul>
+                {% endif %}
+
+                {% if pet.adoption.process_paragraphs %}
+                <div class="article-stack">
+                    <h3 class="section-title">What to expect</h3>
+                    {% for paragraph in pet.adoption.process_paragraphs %}
+                    <p class="detail-paragraph">{{ paragraph }}</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if pet.adoption.requirements %}
+                <div>
+                    <h3 class="section-title">Requirements and fit notes</h3>
+                    <div class="metric-strip" style="margin-top: 8px;">
+                        {% for item in pet.adoption.requirements %}
+                        <span class="pill">{{ item }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if pet.adoption.meet_pets %}
+                <p class="section-copy" style="margin: 0;">{{ pet.adoption.meet_pets }}</p>
+                {% endif %}
+
+                {% if pet.adoption.common_application_accepted %}
+                <p class="section-copy" style="margin: 0;">This organization indicates it accepts a common application.</p>
+                {% endif %}
+
+                {% if pet.adoption.apply_url %}
+                <a href="{{ pet.adoption.apply_url }}" target="_blank" rel="noopener">Open the rescue application</a>
+                {% elif pet.adoption.adoption_url %}
+                <a href="{{ pet.adoption.adoption_url }}" target="_blank" rel="noopener">Open the organization adoption page</a>
+                {% endif %}
+            </section>
+            {% endif %}
+
+            <section class="panel stack">
+                <div>
+                    <h2 class="section-title">Share this pet</h2>
+                    <p class="section-copy">Help this pet get seen by sending the page to a friend, partner, or family member.</p>
+                </div>
+                <input id="share-url" class="copy-input" type="text" value="{{ share_url }}" readonly />
+                <div class="actions">
+                    <button type="button" class="secondary" onclick="navigator.clipboard.writeText(document.getElementById('share-url').value)">Copy link</button>
+                    <a href="mailto:?subject=Meet {{ pet.name|urlencode }} on Woofer&body=I thought you might want to see this pet:%20{{ share_url|urlencode }}">Email this pet</a>
+                </div>
+            </section>
+        </aside>
+    </div>
     {% else %}
-    <h1>Pet not found</h1>
-    <p>No pet data returned.</p>
-    <pre style="white-space: pre-wrap;">{{ api_result }}</pre>
+    <section class="panel empty-state">
+        <p><strong>This pet isn't available in Woofer right now.</strong></p>
+        <p class="muted">Try another pet in the feed while this listing catches up.</p>
+        <div class="actions">
+            <a class="button secondary" href="/">Back to feed</a>
+        </div>
+    </section>
     {% endif %}
-</body>
-</html>
+{% endblock %}
+
+{% block extra_scripts %}
+    <script src="{% static 'pet_gallery.js' %}" defer></script>
+{% endblock %}

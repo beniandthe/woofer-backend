@@ -63,6 +63,29 @@ def _dedupe_keep_order(urls: List[str]) -> List[str]:
         out.append(u)
     return out
 
+
+def _build_requirement_notes(attrs: Dict[str, Any]) -> List[str]:
+    notes: List[str] = []
+
+    if attrs.get("isYardRequired") is True:
+        notes.append("Requires a yard")
+    if attrs.get("isHousetrained") is True:
+        notes.append("Housetrained")
+    if attrs.get("isKidsOk") is True:
+        notes.append("Good with kids")
+    if attrs.get("isDogsOk") is True:
+        notes.append("Good with dogs")
+
+    owner_experience = str(attrs.get("ownerExperience") or "").strip()
+    if owner_experience and owner_experience.lower() != "none":
+        notes.append(f"{owner_experience} experience preferred")
+
+    activity_level = str(attrs.get("activityLevel") or "").strip()
+    if activity_level:
+        notes.append(f"Best in a {activity_level.lower()} home")
+
+    return notes
+
 class RescueGroupsAPIError(RuntimeError):
     pass
 
@@ -105,7 +128,12 @@ class RescueGroupsClient(ProviderClient):
     def iter_orgs(self, *, limit: int = 100, org_id: Optional[str] = None) -> Iterator[ProviderOrg]:
         if org_id:
             # GET /public/orgs/{orgs.id}
-            payload = self._get(f"/public/orgs/{org_id}", params=None)
+            payload = self._get(
+                f"/public/orgs/{org_id}",
+                params={
+                    "fields[orgs]": "name,email,city,state,postalcode,adoptionProcess,adoptionUrl,meetPets,isCommonapplicationAccepted",
+                },
+            )
             for org in self._parse_orgs(payload):
                 yield org
             return
@@ -116,7 +144,14 @@ class RescueGroupsClient(ProviderClient):
         # GET /public/orgs/?limit=&page=
         while remaining > 0:
             chunk = min(250, remaining)  # docs - most endpoints max 250
-            payload = self._get("/public/orgs/", params={"limit": chunk, "page": page})
+            payload = self._get(
+                "/public/orgs/",
+                params={
+                    "limit": chunk,
+                    "page": page,
+                    "fields[orgs]": "name,email,city,state,postalcode,adoptionProcess,adoptionUrl,meetPets,isCommonapplicationAccepted",
+                },
+            )
             orgs = self._parse_orgs(payload)
 
             if not orgs:
@@ -157,7 +192,12 @@ class RescueGroupsClient(ProviderClient):
                     "limit": chunk,
                     "page": page,
                     "include": "pictures,orgs",
-                    "fields[animals]": "name,descriptionText,sex,sizeGroup,ageGroup,isBreedMixed,breedPrimary,breedSecondary,updatedDate,createdDate,availableDate,pictureThumbnailUrl,pictureCount,orgs,pictures", 
+                    "fields[animals]": (
+                        "name,descriptionText,sex,sizeGroup,ageGroup,isBreedMixed,breedPrimary,"
+                        "breedSecondary,updatedDate,createdDate,availableDate,pictureThumbnailUrl,"
+                        "pictureCount,orgs,pictures,url,adoptionFeeString,isKidsOk,isDogsOk,"
+                        "isHousetrained,isYardRequired,ownerExperience,activityLevel"
+                    ),
                     },
                 )
 
@@ -208,6 +248,10 @@ class RescueGroupsClient(ProviderClient):
                     city=attrs.get("city"),
                     state=attrs.get("state"),
                     postal_code=str(postal).strip() if postal else None,
+                    adoption_process=(str(attrs.get("adoptionProcess")).strip() if attrs.get("adoptionProcess") else None),
+                    adoption_url=(str(attrs.get("adoptionUrl")).strip() if attrs.get("adoptionUrl") else None),
+                    meet_pets=(str(attrs.get("meetPets")).strip() if attrs.get("meetPets") else None),
+                    is_common_application_accepted=attrs.get("isCommonapplicationAccepted"),
                     raw=row,
                 )
             )
@@ -325,6 +369,8 @@ class RescueGroupsClient(ProviderClient):
                     status="Available",
                     apply_url=(str(attrs.get("url")).strip() if attrs.get("url") else None),
                     apply_hint="Apply via RescueGroups" if attrs.get("url") else None,
+                    adoption_fee=(str(attrs.get("adoptionFeeString")).strip() if attrs.get("adoptionFeeString") else None),
+                    adoption_requirements=_build_requirement_notes(attrs),
                     raw=row,
                 )
             )

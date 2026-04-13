@@ -4,7 +4,41 @@
     "application_id": "00000000-0000-0000-0000-000000000401",
     "pet_id": "00000000-0000-0000-0000-000000000101",
     "organization_id": "00000000-0000-0000-0000-000000000201",
+    "organization_name": "Test Org",
+    "organization_location": "Los Angeles, CA",
+    "organization_contact_email": "adopt@example.org",
     "payload": { "field": "value" },
+    "apply_url": "https://example.org/apply",
+    "apply_hint": "Complete the full rescue form.",
+    "pet_name": "Mabel",
+    "applicant_message": "We have a fenced yard and flexible timing.",
+    "adoption": {
+      "fee": "$225",
+      "requirements": ["Requires a yard", "Good with kids"],
+      "apply_url": "https://example.org/apply",
+      "adoption_url": "https://example.org/adopt",
+      "process_overview": "Submit the application and then schedule a meet-and-greet.",
+      "meet_pets": "Meet pets by appointment.",
+      "common_application_accepted": true
+    },
+    "journey": {
+      "stage": "COMPLETE_RESCUE_FORM",
+      "tone": "action_required",
+      "label": "Finish the rescue's form",
+      "summary": "Woofer tracked your interest, and Test Org still needs its own application before review can really begin.",
+      "primary_action": {
+        "label": "Continue with the rescue",
+        "href": "https://example.org/apply",
+        "external": true
+      },
+      "checklist": [
+        {
+          "title": "Complete the rescue's application",
+          "body": "Complete the full rescue form."
+        }
+      ],
+      "supporting_message": "Woofer keeps this application in your history so you can pick back up without losing momentum."
+    },
     "created_at": "2026-01-28T00:00:00Z"
   },
   "meta": {},

@@ -1,22 +1,26 @@
-<!doctype html>
-<html>
-<head>
-    <meta charset="utf-8" />
-    <title>Woofer Web - API Error</title>
-</head>
-<body>
-    <p>
-        <a href="/">Home</a> |
-        <a href="/interests/">Saved</a> |
-        <a href="/applications/">My Applications</a> |
-        <a href="/profile/">Profile</a>
-    </p>
+{% extends "base.html" %}
 
-    <h2>API Error</h2>
-    <p>We couldn’t complete your request. Details below (verbatim):</p>
-    <p><strong>Status:</strong> {{ status_code }}</p>
-    <pre>{{ payload }}</pre>
+{% block title %}Woofer - API Error{% endblock %}
 
-    <p><a href="{% url 'home' %}">Back to pets</a></p>
-</body>
-</html>
+{% block content %}
+    <section class="panel empty-state">
+        <p><strong>{{ error_title|default:"We couldn't complete your request." }}</strong></p>
+        <p class="muted">{{ error_message|default:"Something went off course while Woofer was loading this page." }}</p>
+        {% if status_code %}
+        <p class="muted" style="margin-bottom: 0;">Status {{ status_code }}{% if error_code %} · {{ error_code }}{% endif %}</p>
+        {% endif %}
+        {% if request_id %}
+        <p class="muted" style="margin-bottom: 0;">Request ID {{ request_id }}</p>
+        {% endif %}
+        <div class="actions">
+            <a class="button secondary" href="{% url 'home' %}">Back to pets</a>
+            <a class="button secondary" href="/applications/">Open applications</a>
+        </div>
+        {% if technical_details %}
+        <details style="margin-top: 12px; text-align: left;">
+            <summary class="muted">Technical details</summary>
+            <pre style="white-space: pre-wrap; margin: 10px 0 0 0;">{{ technical_details }}</pre>
+        </details>
+        {% endif %}
+    </section>
+{% endblock %}

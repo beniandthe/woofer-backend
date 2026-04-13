@@ -46,8 +46,46 @@ RESCUEGROUPS_API_BASE_URL=https://api.rescuegroups.org/v5
 ## Web Environment Variable
 WOOFER_API_BASE_URL=http://127.0.0.1:8000
 
+## Local env workflow
+- Canonical local env file: `.env` at the repo root
+- Legacy `.env.dev` files are compatibility fallbacks only and should keep placeholder values
+- New secrets and passwords should go in `.env`
+- Copy `.env.example` to `.env` if you need to recreate local config
+
 __________________________
 ### Quick Start (Local Dev)
+
+### Start or repair the local database
+cd C:\Users\rossm\woofer
+.\backend\scripts\db_doctor.ps1
+
+### Inspect DB health, drift, and recent backups
+cd C:\Users\rossm\woofer
+.\backend\scripts\db_status.ps1
+
+### Rotate local DB and Django secrets safely
+cd C:\Users\rossm\woofer
+.\backend\scripts\db_rotate_secrets.ps1
+
+### Profile app-backed DB query paths
+cd C:\Users\rossm\woofer\backend
+python manage.py profile_app_queries --seed-pets 300 --seed-orgs 18 --feed-limit 20
+
+### Compare feed candidate caps safely
+cd C:\Users\rossm\woofer\backend
+python manage.py profile_app_queries --feed-limit 20 --candidate-cap 100
+
+### Create a local backup before risky work
+cd C:\Users\rossm\woofer
+.\backend\scripts\db_backup.ps1 -Label before_changes
+
+### Restore a local backup
+cd C:\Users\rossm\woofer
+.\backend\scripts\db_restore.ps1 -BackupPath .\backend\tmp\db\woofer_before_changes_YYYYMMDD_HHMMSS.dump -Force
+
+### Reset local Postgres from scratch
+cd C:\Users\rossm\woofer
+.\backend\scripts\db_reset.ps1 -Force
 
 ### Start Backend
 cd backend
@@ -58,6 +96,17 @@ python manage.py runserver 8000
 cd web
 .\.venv\Scripts\Activate.ps1
 python manage.py runserver 8001
+
+### Alpha Sprint Workflow
+See `docs/process/alpha-sprint-workflow.md`.
+
+At the end of each alpha sprint:
+- add focused backend tests for the feature
+- add focused web tests for the feature
+- run the full backend suite
+- run backend and web `manage.py check`
+- run `.\backend\scripts\alpha_sprint_live_smoke.ps1 -KeepRunning`
+- open the local web app and do a real spot-check before branching forward
 
 ### Safe Dry Run (No DB Writes)
 cd backend

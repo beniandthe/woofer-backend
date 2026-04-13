@@ -1,7 +1,9 @@
 import re
-from typing import Optional, Iterable
+from typing import Iterable, Optional
 
-# Keep it deterministic, no randomness, no external calls.
+from adoption.services.description_sanitizer_service import DescriptionSanitizerService
+from adoption.services.provider_content_separation_service import ProviderContentSeparationService
+
 
 DEFAULT_FUN_TAGLINES = [
     "Ready to meet a new sidekick.",
@@ -9,7 +11,7 @@ DEFAULT_FUN_TAGLINES = [
     "Here for good vibes and belly rubs (if offered).",
 ]
 
-# Stable choice based on content hash without randomness
+
 def _stable_tagline(seed: str) -> str:
     if not seed:
         return DEFAULT_FUN_TAGLINES[0]
@@ -34,18 +36,15 @@ class PetEnrichmentService:
         if not raw_description:
             return None
 
-        text = raw_description.strip()
+        pet_story_text = ProviderContentSeparationService.pet_story_text(raw_description)
+        text = DescriptionSanitizerService.sanitize_description(pet_story_text or raw_description)
         if not text:
             return None
 
-        # 1) Normalize whitespace / strip boilerplate formatting
         text = re.sub(r"\s+", " ", text)
         text = re.sub(r"(?:\*+|_+|~+)", "", text).strip()
-
-        # 2) Pull simple “facts” only if clearly present
         lowered = text.lower()
 
-        # Temperament keywords (only if present)
         traits = []
         for kw, label in [
             ("gentle", "gentle"),
@@ -65,7 +64,6 @@ class PetEnrichmentService:
             if kw in lowered and label not in traits:
                 traits.append(label)
 
-        # Compatibility hints only if explicitly mentioned
         compat = []
         if "kids" in lowered or "children" in lowered:
             if "good with" in lowered or "great with" in lowered:
@@ -75,8 +73,6 @@ class PetEnrichmentService:
         if "cat" in lowered and ("good with" in lowered or "gets along" in lowered):
             compat.append("may do well with cats")
 
-        # 3) Build a 1–2 sentence summary that stays neutral
-        # Sentence 1 - warm neutral opening with 1–3 traits if present
         if traits:
             top = traits[:3]
             trait_phrase = ", ".join(top[:-1]) + (f", and {top[-1]}" if len(top) > 1 else top[0])
@@ -84,17 +80,13 @@ class PetEnrichmentService:
         else:
             s1 = "A pup with their own vibe."
 
-        # Sentence 2 add compatibility if present otherwise add deterministic tagline
         if compat:
-            # keep short
-            c = compat[0] if len(compat) == 1 else compat[0]
-            s2 = f"They {c}."
+            s2 = f"They {compat[0]}."
         else:
             s2 = _stable_tagline(text)
 
         out = f"{s1} {s2}".strip()
 
-        # 4) Hard cap length 
         if len(out) > PetEnrichmentService.MAX_LEN:
             out = out[: PetEnrichmentService.MAX_LEN - 3].rstrip() + "..."
 
@@ -107,8 +99,8 @@ class PetEnrichmentService:
         Returns count updated.
         """
         updated = 0
-        MAX_ENRICH_PER_INGEST = 200
-        pets = pets[:MAX_ENRICH_PER_INGEST]
+        max_enrich_per_ingest = 200
+        pets = pets[:max_enrich_per_ingest]
         for pet in pets:
             try:
                 if pet.ai_description and pet.ai_description.strip():
@@ -124,6 +116,5 @@ class PetEnrichmentService:
                 pet.save(update_fields=["ai_description"])
                 updated += 1
             except Exception:
-                # swallow ingestion must never fail because enrichment failed
                 continue
         return updated

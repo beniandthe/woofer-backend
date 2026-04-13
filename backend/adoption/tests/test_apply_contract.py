@@ -20,6 +20,10 @@ class ApplyContractTests(TestCase):
             contact_email="o@example.com",
             location="LA",
             postal_code="90012",
+            adoption_process="Complete the application and meet the pet.",
+            adoption_url="https://example.org/adopt",
+            meet_pets="Meet pets after approval.",
+            is_common_application_accepted=True,
             is_active=True,
         )
 
@@ -37,6 +41,8 @@ class ApplyContractTests(TestCase):
             temperament_tags=[],
             apply_url="https://example.org/apply",
             apply_hint="Complete the form",
+            adoption_fee="$195",
+            adoption_requirements=["Requires a yard"],
         )
 
     def test_apply_response_is_enveloped_and_has_required_fields(self):
@@ -45,7 +51,7 @@ class ApplyContractTests(TestCase):
 
         resp = client.post(
             f"/api/v1/pets/{self.pet.pet_id}/apply",
-            data={"payload": {}},
+            data={"message": "I have experience with senior dogs.", "payload": {}},
             format="json",
         )
         self.assertEqual(resp.status_code, 200)
@@ -64,10 +70,14 @@ class ApplyContractTests(TestCase):
             "application_id",
             "pet_id",
             "organization_id",
+            "organization_contact_email",
             "email_status",
             "payload",
             "apply_url",
             "apply_hint",
+            "applicant_message",
+            "adoption",
+            "journey",
             "created_at",
         ]:
             self.assertIn(key, data)
@@ -79,3 +89,10 @@ class ApplyContractTests(TestCase):
         # apply_url/hint should echo from pet
         self.assertEqual(data["apply_url"], self.pet.apply_url)
         self.assertEqual(data["apply_hint"], self.pet.apply_hint)
+        self.assertEqual(data["applicant_message"], "I have experience with senior dogs.")
+        self.assertEqual(data["adoption"]["fee"], "$195")
+        self.assertEqual(data["adoption"]["requirements"], ["Requires a yard"])
+        self.assertTrue(data["adoption"]["common_application_accepted"])
+        self.assertEqual(data["organization_contact_email"], self.org.contact_email)
+        self.assertEqual(data["journey"]["stage"], "COMPLETE_RESCUE_FORM")
+        self.assertEqual(data["journey"]["tone"], "action_required")

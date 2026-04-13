@@ -1,5 +1,7 @@
 from rest_framework import serializers
 from adoption.models import Pet
+from adoption.services.application_process_service import ApplicationProcessService
+from adoption.services.pet_detail_presentation_service import PetDetailPresentationService
 from adoption.services.ranking_service import RankingService
 
 class PetDetailSerializer(serializers.ModelSerializer):
@@ -8,6 +10,8 @@ class PetDetailSerializer(serializers.ModelSerializer):
     why_shown = serializers.SerializerMethodField()
     apply_url = serializers.CharField(read_only=True)
     apply_hint = serializers.CharField(read_only=True)
+    adoption = serializers.SerializerMethodField()
+    display = serializers.SerializerMethodField()
 
     class Meta:
         model = Pet
@@ -35,6 +39,8 @@ class PetDetailSerializer(serializers.ModelSerializer):
             "organization",
             "apply_url",
             "apply_hint",
+            "adoption",
+            "display",
         ]
 
     def get_organization(self, obj):
@@ -51,3 +57,9 @@ class PetDetailSerializer(serializers.ModelSerializer):
 
     def get_why_shown(self, obj):
         return RankingService.reasons_for_pet(obj)
+
+    def get_adoption(self, obj):
+        return ApplicationProcessService.build_for_pet(obj)
+
+    def get_display(self, obj):
+        return PetDetailPresentationService.build_for_pet(obj)

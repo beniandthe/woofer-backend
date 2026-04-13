@@ -3,6 +3,9 @@ from adoption.api.views.me import MeView
 from adoption.api.views.profile import ProfileView
 from adoption.api.views.pets_feed import PetsFeedView
 from adoption.api.views.pets_detail import PetDetailView
+from adoption.api.views.pets_compare import PetsCompareView
+from adoption.api.views.home_dashboard import HomeDashboardView
+from adoption.api.views.listing_review import ListingReviewView
 from adoption.api.views.interests_create import PetInterestCreateView
 from adoption.api.views.interests_list import InterestsListView
 from adoption.api.views.applications_list import ApplicationsListView
@@ -14,8 +17,11 @@ from adoption.api.views.pet_apply import PetApplyCreateView
 urlpatterns = [
     path("me", MeView.as_view(), name="v1-me"),
     path("profile", ProfileView.as_view(), name="v1-profile"),
+    path("dashboard/home", HomeDashboardView.as_view(), name="v1-home-dashboard"),
+    path("dashboard/listing-review", ListingReviewView.as_view(), name="v1-listing-review"),
     path("pets", PetsFeedView.as_view(), name="v1-pets-feed"),
     path("pets/<uuid:pet_id>", PetDetailView.as_view(), name="v1-pets-detail"),
+    path("pets/compare", PetsCompareView.as_view(), name="v1-pets-compare"),
     path("pets/<uuid:pet_id>/interest", PetInterestCreateView.as_view(), name="v1-pets-interest-create"),
     path("interests", InterestsListView.as_view(), name="v1-interests-list"),
     path("pets/<uuid:pet_id>/apply", PetApplyCreateView.as_view(), name="v1-pets-apply"),

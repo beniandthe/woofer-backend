@@ -1,0 +1,33 @@
+{% load static woofer_extras %}
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}Woofer{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'site.css' %}" />
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <header class="app-shell__topbar">
+        <div class="app-shell__inner topbar-row">
+            <a class="brand" href="/">Woofer</a>
+            <nav class="topnav" aria-label="Primary">
+                <a class="nav-link {% if request.path == '/' or request.path|starts_with:'/pets/' %}is-active{% endif %}" href="/">Home</a>
+                <a class="nav-link {% if request.path|starts_with:'/likes/' or request.path|starts_with:'/shortlist/' or request.path|starts_with:'/compare/' or request.path|starts_with:'/interests/' %}is-active{% endif %}" href="/likes/">Likes</a>
+                <a class="nav-link {% if request.path|starts_with:'/applications/' %}is-active{% endif %}" href="/applications/">Applications</a>
+                <a class="nav-link {% if request.path|starts_with:'/profile/' %}is-active{% endif %}" href="/profile/">Match Profile</a>
+                <a class="nav-link {% if request.path|starts_with:'/foster/' %}is-active{% endif %}" href="/foster/">Foster</a>
+                <a class="nav-link {% if request.path|starts_with:'/learn/' %}is-active{% endif %}" href="/learn/">Learn</a>
+                <a class="nav-link {% if request.path|starts_with:'/stories/' %}is-active{% endif %}" href="/stories/">Stories</a>
+                <a class="nav-link {% if request.path|starts_with:'/community/' %}is-active{% endif %}" href="/community/">Community</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="app-shell__inner app-main {% block main_class %}{% endblock %}">
+        {% block content %}{% endblock %}
+    </main>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

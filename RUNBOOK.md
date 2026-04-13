@@ -9,7 +9,16 @@ The feed reflects real data, risk-adjusted ranking, and controlled application h
 -------------------------
 ## Environment variables
 
-## Backend (`backend/.env.dev` or shell env)
+## Canonical local env (`C:\Users\rossm\woofer\.env`)
+Woofer now treats the repo-root `.env` as the canonical local env file for Docker, backend, and web.
+Legacy `.env.dev` files are still supported as fallback, but they should stay placeholder-only.
+New secrets and passwords should be added to `.env`.
+
+Bootstrap:
+- Copy `.env.example` to `.env` if the file is missing
+- Keep local-only secrets in `.env` because it is gitignored
+
+## Backend (`.env`, `backend/.env`, or shell env)
 Required for real data:
 - `RESCUEGROUPS_API_KEY=...`
 Optional / defaults:
@@ -23,13 +32,149 @@ Recommended local dev:
 Notifications (MVP stub):
 - `WOOFER_NOTIFICATIONS_ENABLED=1`
 - `WOOFER_NOTIFICATIONS_FORCE_FAIL=0` (set to 1 to simulate failure paths)
+- `WOOFER_FEED_MAX_CANDIDATES=500` (optional tuning knob for feed candidate breadth)
 
-## Web (`web/.env` or shell env)
+## Web (`.env`, `web/.env`, or shell env)
 - `WOOFER_API_BASE_URL=http://127.0.0.1:8000`
 - `WOOFER_DEV_USER=web_smoke_user` (optional; sets X-Woofer-Dev-User header for API calls)
 
+## Docker / Postgres (`.env`)
+- `POSTGRES_DB=woofer`
+- `POSTGRES_USER=woofer`
+- `POSTGRES_PASSWORD=...`
+- `POSTGRES_HOST=127.0.0.1`
+- `POSTGRES_PORT=5432`
+- `POSTGRES_TEST_DB=test_woofer` (optional but recommended so tests use a clearly named DB)
+
+Test runner note:
+- If you preserve the test database with `python manage.py test --keepdb`, the next plain `python manage.py test` may prompt before recreating `test_woofer`
+- Use `python manage.py test --keepdb` to reuse it, or `python manage.py test --noinput` for a non-interactive rebuild
+
 _______________________________
 ### Local dev: start services
+
+### Database first
+Use the DB doctor script to align Docker, env vars, role password, and migrations:
+
+    cd C:\Users\rossm\woofer
+    .\backend\scripts\db_doctor.ps1
+
+What it does:
+- starts `docker compose` postgres
+- repairs the local role password to match `.env`
+- verifies host-side connectivity
+- runs backend migrations
+
+If you intentionally want to keep the current DB password unchanged:
+
+    .\backend\scripts\db_doctor.ps1 -SkipPasswordRepair
+
+If you want connectivity only and no migrations:
+
+    .\backend\scripts\db_doctor.ps1 -SkipMigrate
+
+### Inspect DB health and config drift
+Use the DB status script when you want a quick read on env alignment, Docker health, connectivity, migrations, and recent backups:
+
+    cd C:\Users\rossm\woofer
+    .\backend\scripts\db_status.ps1
+
+What it reports:
+- canonical `.env` presence
+- resolved DB target and test DB name
+- Docker postgres status + health
+- host-side connectivity
+- pending backend migrations
+- recent backups
+- legacy `.env.dev` drift or placeholder notes
+
+### Rotate local secrets safely
+Use the rotation script when you want a stronger local DB password and Django secret without editing `.env` by hand:
+
+    cd C:\Users\rossm\woofer
+    .\backend\scripts\db_rotate_secrets.ps1
+
+Default behavior:
+- updates `POSTGRES_PASSWORD` in the repo-root `.env`
+- adds `POSTGRES_TEST_DB` to `.env` if needed
+- rotates `DJANGO_SECRET_KEY` unless you pass `-SkipDjangoSecret`
+- syncs the live postgres role password with `db_doctor.ps1`
+- leaves tracked legacy `.env.dev` files untouched unless you pass `-SyncLegacyFallbacks`
+
+### Profile app-backed query paths
+Use the profiler command when you want a DB baseline for the current web-backed experience without hand-counting queries:
+
+    cd C:\Users\rossm\woofer\backend
+    python manage.py profile_app_queries --seed-pets 300 --seed-orgs 18 --feed-limit 20
+
+What it does:
+- optionally seeds benchmark `BENCH` organizations, pets, interests, and applications
+- profiles the backend paths used by profile, feed, detail, interests, and applications pages
+- reports query counts and wall-clock timings for each path
+- rolls benchmark seed data back by default so synthetic pets do not leak into the real local app
+
+Useful flags:
+- `--include-sql` to print the captured SQL for each measured path
+- `--sample-sql 4` to limit how many SQL statements are shown per path
+- `--seed-pets 0` to profile the current local dataset without adding benchmark records
+- `--candidate-cap 100` to compare smaller or larger feed candidate pools without editing settings files
+- `--persist-seed` only if you explicitly want benchmark rows to remain in the local DB
+
+### Purge synthetic local pet data
+If benchmark, demo, or debug pets ever leak into the local app database:
+
+    cd C:\Users\rossm\woofer\backend
+    .\.venv\Scripts\python manage.py purge_synthetic_data --yes
+
+Default sources purged:
+- `BENCH`
+- `DEMO`
+- `DBG`
+
+### Create a local backup
+Backups are written under `backend\tmp\db\` and are gitignored.
+
+    cd C:\Users\rossm\woofer
+    .\backend\scripts\db_backup.ps1 -Label before_feature_work
+
+What it does:
+- ensures postgres is running
+- creates a timestamped `pg_dump` custom-format backup
+- writes a small JSON manifest next to the dump
+
+### Restore a local backup
+Restore is intentionally guarded because it overwrites the current local database.
+
+    cd C:\Users\rossm\woofer
+    .\backend\scripts\db_restore.ps1 -BackupPath .\backend\tmp\db\woofer_before_feature_work_YYYYMMDD_HHMMSS.dump -Force
+
+Default behavior:
+- creates a safety backup first
+- recreates the target local database
+- restores the selected dump
+- verifies connectivity
+- runs backend migrations
+
+Optional:
+- Skip the pre-restore safety backup:
+
+    .\backend\scripts\db_restore.ps1 -BackupPath .\backend\tmp\db\your.dump -Force -SkipSafetyBackup
+
+### Guarded local reset
+Reset is the destructive recovery path when you want a truly clean Postgres volume.
+
+    cd C:\Users\rossm\woofer
+    .\backend\scripts\db_reset.ps1 -Force
+
+Default behavior:
+- creates a safety backup first
+- runs `docker compose down -v`
+- rebuilds the local DB with `db_doctor.ps1`
+
+Optional:
+- Skip the safety backup only if you already have a fresh backup:
+
+    .\backend\scripts\db_reset.ps1 -Force -SkipBackup
 
 ### Backend
 powershell
@@ -41,6 +186,13 @@ python manage.py runserver 8000
 cd C:\Users\rossm\woofer\web
 .\.venv\Scripts\Activate.ps1
 python manage.py runserver 8001
+
+### Destructive local reset
+If the local Postgres volume is beyond repair and you are okay losing local data:
+
+    cd C:\Users\rossm\woofer
+    docker compose down -v
+    .\backend\scripts\db_doctor.ps1
 
 _________________________________
 #### Data refresh workflow (MVP)
@@ -146,4 +298,24 @@ Visit:
 Verify applications show:
 Pet name - Organization name + location - Status - Submitted timestamp - Apply hint (if present)
  - Continue link (if apply_url exists) - Interests show saved pets list
+
+---------------------------------------
+##### Alpha Sprint Exit Flow
+After MVP, sprint branches should use `alpha-sprint-<major>.<minor>-<scope>`.
+
+Before starting the next alpha sprint branch:
+- run focused backend tests for the sprint feature
+- run focused web tests for the sprint feature
+- run the full backend suite with `.\.venv\Scripts\python manage.py test --keepdb`
+- run `manage.py check` in both `backend` and `web`
+- run `.\backend\scripts\alpha_sprint_live_smoke.ps1 -KeepRunning`
+- open the live local pages and do a real spot-check
+
+Real-data rule:
+- local alpha sprint validation should use real provider data only
+- synthetic feeds should be purged with `python manage.py purge_synthetic_data --yes`
+- `seed_demo` now requires `--allow-synthetic`
+
+When finished with the live check:
+- run `.\backend\scripts\alpha_sprint_stop_live_smoke.ps1`
 

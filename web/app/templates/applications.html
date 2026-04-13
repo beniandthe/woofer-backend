@@ -1,64 +1,104 @@
-<!doctype html>
-<html>
-<head>
-    <meta charset="utf-8" />
-    <title>Woofer - My Applications</title>
-</head>
-<body>
-    <p>
-        <a href="/">← Home</a> |
-        <a href="/foster/">Foster</a> |
-        <a href="/learn/">Learn</a> |
-        <a href="/stories/">Stories</a> |
-        <a href="/community/">Community</a> |
-        <a href="/interests/">Saved</a> |
-        <a href="/profile/">Profile</a>
-    </p>
-        <h1>My Applications</h1>
+{% extends "base.html" %}
 
-        {% if items %}
-        <ul>
-            {% for app in items %}
-            <li style="margin-bottom: 16px;">
-                <div>
-                    <strong>
-                        <a href="/pets/{{ app.pet_id }}/">{{ app.pet_name|default:app.pet_id }}</a>
-                    </strong>
-                </div>
+{% block title %}Woofer - Applications{% endblock %}
 
-                <div style="margin-top: 4px;">
-                    <span>
-                        {{ app.organization_name|default:app.organization_id }}
-                        {% if app.organization_location %}
-                        ({{ app.organization_location }})
+{% block content %}
+    <section class="page-hero">
+        <p class="eyebrow">Application Tracker</p>
+        <h1 class="page-title">Your applications</h1>
+        <p class="page-subtitle">
+            Woofer keeps your active applications easy to revisit while rescues review, so you always know what comes next.
+        </p>
+        <div class="metric-strip">
+            <span class="metric-chip"><strong>{{ dashboard.total }}</strong> tracked</span>
+            <span class="metric-chip"><strong>{{ dashboard.action_required_count }}</strong> action needed</span>
+            <span class="metric-chip"><strong>{{ dashboard.waiting_count }}</strong> waiting on rescues</span>
+            <span class="metric-chip"><strong>{{ dashboard.follow_up_count }}</strong> direct follow-up</span>
+        </div>
+    </section>
+
+    {% if items %}
+    <ul class="list-reset stack">
+        {% for app in items %}
+        <li class="panel">
+            <div class="grid-two">
+                <div class="stack" style="gap: 12px;">
+                    <div class="tone-pill {% if app.journey.tone == 'action_required' %}action-required{% elif app.journey.tone == 'follow_up' %}follow-up{% else %}waiting{% endif %}">
+                        {{ app.journey.label|default:app.email_status }}
+                    </div>
+
+                    <div>
+                        <h2 class="section-title"><a href="/pets/{{ app.pet_id }}/">{{ app.pet_name|default:app.pet_id }}</a></h2>
+                        <p class="section-copy">
+                            {{ app.organization_name|default:"Organization" }}
+                            {% if app.organization_location %} · {{ app.organization_location }}{% endif %}
+                            · Submitted {{ app.created_at|slice:":10" }}
+                        </p>
+                    </div>
+
+                    <p style="margin: 0;">{{ app.journey.summary }}</p>
+
+                    {% if app.journey.checklist %}
+                    <ul class="checklist">
+                        {% for step in app.journey.checklist %}
+                        <li style="margin-bottom: 12px;">
+                            <strong>{{ step.title }}</strong><br />
+                            <span class="muted">{{ step.body }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+
+                    <div class="actions">
+                        {% if app.journey.primary_action %}
+                        <a class="button" href="{{ app.journey.primary_action.href }}" {% if app.journey.primary_action.external %}target="_blank" rel="noopener"{% endif %}>
+                            {{ app.journey.primary_action.label }}
+                        </a>
                         {% endif %}
-                    </span>
+                        <a class="button secondary" href="/pets/{{ app.pet_id }}/">Visit pet again</a>
+                        <a class="button secondary" href="/">Keep exploring</a>
+                    </div>
                 </div>
 
-                <div style="margin-top: 6px;">
-                    <div>Status: <strong>{{ app.email_status }}</strong></div>
-                    <div>Submitted: {{ app.created_at }}</div>
-                </div>
+                <aside class="stack" style="gap: 10px;">
+                    {% if app.applicant_message %}
+                    <p style="margin: 0;"><strong>Your note:</strong> {{ app.applicant_message }}</p>
+                    {% endif %}
 
-                {% if app.apply_hint %}
-                <div style="margin-top: 6px;">
-                    <strong>Next:</strong> {{ app.apply_hint }}
-                </div>
-                {% endif %}
+                    {% if app.adoption.fee %}
+                    <p style="margin: 0;"><strong>Adoption fee:</strong> {{ app.adoption.fee }}</p>
+                    {% endif %}
 
-                {% if app.apply_url %}
-                <div style="margin-top: 8px;">
-                    <a href="{{ app.apply_url }}" target="_blank" rel="noopener">
-                        Continue on organization site
-                    </a>
-                </div>
-                {% endif %}
-            </li>
-            <hr />
-            {% endfor %}
-        </ul>
-        {% else %}
-<p>You have not submitted any applications yet.</p>
+                    {% if app.apply_hint %}
+                    <p style="margin: 0;"><strong>Rescue note:</strong> {{ app.apply_hint }}</p>
+                    {% endif %}
+
+                    {% if app.adoption.requirements %}
+                    <p style="margin: 0;"><strong>Requirements:</strong> {{ app.adoption.requirements|join:", " }}</p>
+                    {% endif %}
+
+                    {% if app.organization_contact_email %}
+                    <p class="muted" style="margin: 0;">
+                        Need to reach out directly?<br />
+                        <a href="mailto:{{ app.organization_contact_email }}">{{ app.organization_contact_email }}</a>
+                    </p>
+                    {% endif %}
+
+                    <p class="muted" style="margin: 0;">
+                        Woofer handoff status: <strong>{{ app.email_status }}</strong>
+                    </p>
+                </aside>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <section class="panel empty-state">
+        <p><strong>You haven't sent any applications yet.</strong></p>
+        <p class="muted">When you apply with Woofer, this is where next steps stay easy to follow.</p>
+        <div class="actions">
+            <a class="button secondary" href="/">Browse pets</a>
+        </div>
+    </section>
     {% endif %}
-</body>
-</html>
+{% endblock %}

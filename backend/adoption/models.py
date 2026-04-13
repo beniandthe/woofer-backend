@@ -4,6 +4,133 @@ from django.db import models
 from django.utils import timezone
 
 
+class PetQuerySet(models.QuerySet):
+    def with_card_context(self):
+        return self.select_related("organization", "risk")
+
+    def publicly_visible(self):
+        return self.filter(
+            status=Pet.Status.ACTIVE,
+            publish_state=Pet.PublishState.PUBLISHED,
+        )
+
+    def with_feed_context(self):
+        return (
+            self.select_related("organization", "risk").only(
+                "pet_id",
+                "organization_id",
+                "name",
+                "species",
+                "age_group",
+                "size",
+                "sex",
+                "breed_primary",
+                "breed_secondary",
+                "is_mixed",
+                "photos",
+                "raw_description",
+                "ai_description",
+                "temperament_tags",
+                "special_needs_flags",
+                "apply_url",
+                "apply_hint",
+                "listed_at",
+                "organization__organization_id",
+                "organization__name",
+                "organization__location",
+                "organization__latitude",
+                "organization__longitude",
+                "risk__pet_id",
+                "risk__is_long_stay",
+                "risk__is_senior",
+                "risk__is_medical",
+                "risk__is_overlooked_breed_group",
+                "risk__recently_returned",
+            )
+        )
+
+    def active_for_feed(self):
+        return self.with_feed_context().publicly_visible()
+
+
+class InterestQuerySet(models.QuerySet):
+    def for_user_list(self, user):
+        return (
+            self.select_related("pet", "pet__organization")
+            .only(
+                "interest_id",
+                "created_at",
+                "pet__pet_id",
+                "pet__organization_id",
+                "pet__name",
+                "pet__species",
+                "pet__age_group",
+                "pet__size",
+                "pet__sex",
+                "pet__breed_primary",
+                "pet__breed_secondary",
+                "pet__is_mixed",
+                "pet__photos",
+                "pet__raw_description",
+                "pet__ai_description",
+                "pet__temperament_tags",
+                "pet__special_needs_flags",
+                "pet__organization__organization_id",
+                "pet__organization__name",
+                "pet__organization__location",
+            )
+            .filter(user=user)
+            .order_by("-created_at")
+        )
+
+
+class ApplicationQuerySet(models.QuerySet):
+    def with_list_context(self):
+        return (
+            self.select_related("pet", "organization")
+            .only(
+                "application_id",
+                "user_id",
+                "pet_id",
+                "organization_id",
+                "email_status",
+                "payload",
+                "handoff_payload",
+                "created_at",
+                "pet__pet_id",
+                "pet__organization_id",
+                "pet__name",
+                "pet__species",
+                "pet__age_group",
+                "pet__size",
+                "pet__sex",
+                "pet__breed_primary",
+                "pet__breed_secondary",
+                "pet__is_mixed",
+                "pet__photos",
+                "pet__ai_description",
+                "pet__temperament_tags",
+                "pet__special_needs_flags",
+                "pet__apply_url",
+                "pet__apply_hint",
+                "pet__raw_description",
+                "pet__adoption_fee",
+                "pet__adoption_requirements",
+                "organization__organization_id",
+                "organization__name",
+                "organization__contact_email",
+                "organization__location",
+                "organization__adoption_process",
+                "organization__adoption_url",
+                "organization__meet_pets",
+                "organization__is_common_application_accepted",
+            )
+        )
+
+    def for_user_list(self, user):
+        return self.with_list_context().filter(user=user).order_by("-created_at")
+
+
 class Organization(models.Model):
     organization_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     source = models.CharField(max_length=50)  # PETFINDER, RESCUEGROUPS (enum later)
@@ -13,6 +140,10 @@ class Organization(models.Model):
     location = models.CharField(max_length=255, blank=True, null=True)
     is_active = models.BooleanField(default=True)
     postal_code = models.CharField(max_length=20, blank=True, default="")
+    adoption_process = models.TextField(blank=True, default="")
+    adoption_url = models.URLField(blank=True, default="")
+    meet_pets = models.TextField(blank=True, default="")
+    is_common_application_accepted = models.BooleanField(default=False)
 
     # Geocoding v0 (12.5)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
@@ -32,6 +163,11 @@ class Organization(models.Model):
 
         indexes = [
             models.Index(fields=["is_active"]),
+            models.Index(
+                fields=["latitude", "longitude"],
+                name="org_geo_bbox_idx",
+                condition=models.Q(latitude__isnull=False, longitude__isnull=False),
+            ),
         ]
 
         def __str__(self):
@@ -47,7 +183,22 @@ class Pet(models.Model):
         ACTIVE = "ACTIVE"
         INACTIVE = "INACTIVE"
 
+    class ListingKind(models.TextChoices):
+        ADOPTABLE_PET = "ADOPTABLE_PET"
+        FOSTER_APPEAL = "FOSTER_APPEAL"
+        ORG_PROMO = "ORG_PROMO"
+        INCOMPLETE = "INCOMPLETE"
+        UNKNOWN = "UNKNOWN"
+
+    class PublishState(models.TextChoices):
+        PUBLISHED = "PUBLISHED"
+        HELD = "HELD"
+        ALT_USAGE = "ALT_USAGE"
+        INACTIVE = "INACTIVE"
+
     pet_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    objects = PetQuerySet.as_manager()
+
     source = models.CharField(max_length=50)  
     external_id = models.CharField(max_length=255)
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="pets")
@@ -64,6 +215,8 @@ class Pet(models.Model):
     is_mixed = models.BooleanField(default=False)
     apply_url = models.URLField(blank=True, default="")
     apply_hint = models.CharField(max_length=255, blank=True, default="")
+    adoption_fee = models.CharField(max_length=120, blank=True, default="")
+    adoption_requirements = models.JSONField(default=list, blank=True)
     
     # keep simple for MVP, can normalize later
     photos = models.JSONField(default=list, blank=True)
@@ -71,6 +224,18 @@ class Pet(models.Model):
     ai_description = models.TextField(blank=True, null=True)
     temperament_tags = models.JSONField(default=list, blank=True)
     special_needs_flags = models.JSONField(default=list, blank=True)
+    listing_kind = models.CharField(
+        max_length=32,
+        choices=ListingKind.choices,
+        default=ListingKind.ADOPTABLE_PET,
+    )
+    publish_state = models.CharField(
+        max_length=16,
+        choices=PublishState.choices,
+        default=PublishState.PUBLISHED,
+    )
+    quality_flags = models.JSONField(default=list, blank=True)
+    quality_checked_at = models.DateTimeField(null=True, blank=True)
 
     listed_at = models.DateTimeField(blank=True, null=True)
     last_seen_at = models.DateTimeField(blank=True, null=True)
@@ -88,12 +253,111 @@ class Pet(models.Model):
         ]
         indexes = [
             models.Index(fields=["status"]),
+            models.Index(fields=["publish_state"]),
             models.Index(fields=["species"]),
             models.Index(fields=["listed_at"]),
+            models.Index(
+                fields=["-listed_at", "-pet_id"],
+                name="pet_public_feed_idx",
+                condition=models.Q(status="ACTIVE", publish_state="PUBLISHED"),
+            ),
         ]
 
     def __str__(self):
         return f"{self.name} ({self.species})"
+
+
+class ProviderPetListing(models.Model):
+    listing_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    source = models.CharField(max_length=50)
+    external_id = models.CharField(max_length=255)
+    organization_source_org_id = models.CharField(max_length=255, blank=True, default="")
+    pet = models.OneToOneField(
+        Pet,
+        on_delete=models.SET_NULL,
+        related_name="provider_listing",
+        null=True,
+        blank=True,
+    )
+    raw_payload = models.JSONField(default=dict, blank=True)
+    normalized_payload = models.JSONField(default=dict, blank=True)
+    listing_kind = models.CharField(
+        max_length=32,
+        choices=Pet.ListingKind.choices,
+        default=Pet.ListingKind.UNKNOWN,
+    )
+    publish_state = models.CharField(
+        max_length=16,
+        choices=Pet.PublishState.choices,
+        default=Pet.PublishState.HELD,
+    )
+    quality_flags = models.JSONField(default=list, blank=True)
+    clean_eval_streak = models.PositiveSmallIntegerField(default=0)
+    needs_review = models.BooleanField(default=True)
+    first_seen_at = models.DateTimeField(default=timezone.now)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "external_id"],
+                name="uniq_provider_pet_listing_source_external_id",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["publish_state"]),
+            models.Index(fields=["listing_kind"]),
+        ]
+
+    def __str__(self):
+        return f"{self.source}:{self.external_id}"
+
+
+class ProviderPetListingEvent(models.Model):
+    class TransitionKind(models.TextChoices):
+        INITIAL_CLASSIFICATION = "INITIAL_CLASSIFICATION"
+        PROMOTED = "PROMOTED"
+        DEMOTED = "DEMOTED"
+        RECLASSIFIED = "RECLASSIFIED"
+        PENDING_PROMOTION = "PENDING_PROMOTION"
+
+    class DecisionSource(models.TextChoices):
+        INGEST = "INGEST"
+        BACKFILL = "BACKFILL"
+
+    event_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    listing = models.ForeignKey(
+        ProviderPetListing,
+        on_delete=models.CASCADE,
+        related_name="events",
+    )
+    decision_source = models.CharField(
+        max_length=16,
+        choices=DecisionSource.choices,
+        default=DecisionSource.INGEST,
+    )
+    transition_kind = models.CharField(
+        max_length=32,
+        choices=TransitionKind.choices,
+    )
+    from_publish_state = models.CharField(max_length=16, blank=True, default="")
+    to_publish_state = models.CharField(max_length=16, blank=True, default="")
+    from_listing_kind = models.CharField(max_length=32, blank=True, default="")
+    to_listing_kind = models.CharField(max_length=32, blank=True, default="")
+    quality_flags = models.JSONField(default=list, blank=True)
+    note = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["-created_at"], name="listing_event_recent_idx"),
+            models.Index(fields=["transition_kind"]),
+            models.Index(fields=["decision_source"]),
+        ]
+
+    def __str__(self):
+        return f"{self.listing.source}:{self.listing.external_id}:{self.transition_kind}"
 
 
 class AdopterProfile(models.Model):
@@ -139,6 +403,7 @@ class AdopterProfile(models.Model):
     )
 
     preferences = models.JSONField(default=dict, blank=True)
+    last_home_visit_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -151,6 +416,8 @@ class Interest(models.Model):
         FAILED = "FAILED"
 
     interest_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    objects = InterestQuerySet.as_manager()
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="interests")
     pet = models.ForeignKey(Pet, on_delete=models.CASCADE, related_name="interests")
     notification_status = models.CharField(max_length=20, choices=NotificationStatus.choices, default=NotificationStatus.PENDING)
@@ -166,6 +433,7 @@ class Interest(models.Model):
         indexes = [
             models.Index(fields=["created_at"]),
             models.Index(fields=["notification_status"]),
+            models.Index(fields=["user", "-created_at"], name="interest_user_created_idx"),
         ]
 
 
@@ -178,6 +446,8 @@ class Application(models.Model):
         FAILED = "FAILED"
         
     application_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    objects = ApplicationQuerySet.as_manager()
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="applications")
     pet = models.ForeignKey(Pet, on_delete=models.CASCADE, related_name="applications")
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="applications")
@@ -194,6 +464,7 @@ class Application(models.Model):
         indexes = [
             models.Index(fields=["created_at"]),
             models.Index(fields=["email_status"]),
+            models.Index(fields=["user", "-created_at"], name="application_user_created_idx"),
         ]
    
 class PetSeen(models.Model):
@@ -201,6 +472,15 @@ class PetSeen(models.Model):
     User-scoped seen/pass marker.
     MVP: used to prevent immediate resurfacing in the feed.
     """
+    class PassReason(models.TextChoices):
+        TOO_FAR = "TOO_FAR"
+        TOO_BIG = "TOO_BIG"
+        TOO_YOUNG = "TOO_YOUNG"
+        TOO_HIGH_ENERGY = "TOO_HIGH_ENERGY"
+        NOT_RIGHT_FIT = "NOT_RIGHT_FIT"
+        NOT_RIGHT_NOW = "NOT_RIGHT_NOW"
+        OTHER = "OTHER"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -211,6 +491,8 @@ class PetSeen(models.Model):
         on_delete=models.CASCADE,
         related_name="seen_by",
     )
+    reason_code = models.CharField(max_length=32, choices=PassReason.choices, blank=True, default="")
+    reason_note = models.CharField(max_length=255, blank=True, default="")
     seen_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -219,6 +501,7 @@ class PetSeen(models.Model):
         ]
         indexes = [
             models.Index(fields=["seen_at"]),
+            models.Index(fields=["user", "reason_code"], name="petseen_user_reason_idx"),
         ]        
 
 

@@ -9,9 +9,15 @@ from adoption.services.handoff_payload_builder import HandoffPayloadBuilder
 
 class ApplicationService:
     @staticmethod
+    def list_applications(user):
+        return Application.objects.for_user_list(user)
+
+    @staticmethod
     def create_application(user, pet_id, payload: dict, organization_id=None) -> Application:
+        payload = dict(payload or {})
+
         try:
-            pet = Pet.objects.select_related("organization").get(pet_id=pet_id)
+            pet = Pet.objects.publicly_visible().with_card_context().get(pet_id=pet_id)
         except Pet.DoesNotExist:
             raise NotFound("Pet not found")
 
@@ -38,6 +44,7 @@ class ApplicationService:
             organization=pet.organization,
             profile=profile,
             user=user,
+            application_payload=payload,
         )
 
         # Create idempotent inside transaction
@@ -47,12 +54,24 @@ class ApplicationService:
                     user=user,
                     pet=pet,
                     organization=pet.organization,
-                    payload=payload or {},
+                    payload=payload,
                     profile_snapshot=profile_snapshot,
                     handoff_payload=handoff_payload,
                 )
         except IntegrityError:
-            app = Application.objects.get(user=user, pet=pet)
+            app = Application.objects.with_list_context().get(user=user, pet=pet)
+            fields_to_update = []
+            if app.payload != payload:
+                app.payload = payload
+                fields_to_update.append("payload")
+            if app.profile_snapshot != profile_snapshot:
+                app.profile_snapshot = profile_snapshot
+                fields_to_update.append("profile_snapshot")
+            if app.handoff_payload != handoff_payload:
+                app.handoff_payload = handoff_payload
+                fields_to_update.append("handoff_payload")
+            if fields_to_update:
+                app.save(update_fields=fields_to_update)
 
         # notify AFTER transaction so side effects aren't tied to rollback
         NotificationService.notify_application_created(app)

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% load woofer_extras %}
+
+{% block title %}Woofer - Compare Pets{% endblock %}
+
+{% block content %}
+    <section class="page-hero">
+        <p class="eyebrow">Compare</p>
+        <h1 class="page-title">Compare liked pets</h1>
+        <p class="page-subtitle">
+            See your top candidates side by side so it’s easier to judge fit, energy, support needs, and next steps before you apply.
+        </p>
+        <div class="metric-strip">
+            <span class="metric-chip"><strong>{{ compare_count }}</strong> pet{{ compare_count|pluralize }} selected</span>
+        </div>
+    </section>
+
+    <div class="grid-cards">
+        {% for pet in items %}
+        <section class="panel stack" style="gap: 12px;">
+            <div class="photo-frame">
+                {% if pet.photos and pet.photos.0 %}
+                <img src="{{ pet.photos.0 }}" alt="Photo of {{ pet.name }}" />
+                {% else %}
+                <div style="display: flex; align-items: center; justify-content: center; height: 100%;">
+                    <small>No photo yet</small>
+                </div>
+                {% endif %}
+            </div>
+
+            <div>
+                <h2 class="section-title"><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></h2>
+                <div class="meta-line">
+                    {{ pet.display.species_label|default:pet.species|title }}
+                    {% if pet.display.age_label or pet.age_group %} · {{ pet.display.age_label|default:pet.age_group|title }}{% endif %}
+                    {% if pet.display.size_label or pet.size %} · {{ pet.display.size_label|default:pet.size }}{% endif %}
+                    {% if pet.display.sex_label or pet.sex %} · {{ pet.display.sex_label|default:pet.sex|title }}{% endif %}
+                </div>
+                {% if pet.organization %}
+                <div class="meta-line">
+                    {{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}
+                </div>
+                {% endif %}
+            </div>
+
+            {% if pet.display.breed_label %}
+            <p style="margin: 0;"><strong>Breed:</strong> {{ pet.display.breed_label }}</p>
+            {% endif %}
+
+            {% if pet.display.summary or pet.ai_description %}
+            <p style="margin: 0;"><strong>About:</strong> {{ pet.display.summary|default:pet.ai_description }}</p>
+            {% endif %}
+
+            {% if pet.display.temperament_labels or pet.temperament_tags %}
+            <div>
+                <strong>Temperament</strong>
+                <div class="metric-strip" style="margin-top: 8px;">
+                    {% for tag in pet.display.temperament_labels|default:pet.temperament_tags %}
+                    <span class="pill">{{ tag }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if pet.display.support_need_labels or pet.special_needs_flags %}
+            <div>
+                <strong>Support needs</strong>
+                <div class="metric-strip" style="margin-top: 8px;">
+                    {% for flag in pet.display.support_need_labels|default:pet.special_needs_flags %}
+                    <span class="pill">{{ flag }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if pet.why_shown %}
+            <div>
+                <strong>Why Woofer surfaced this pet</strong>
+                <div class="metric-strip" style="margin-top: 8px;">
+                    {% for reason in pet.why_shown %}
+                    {% with info=why_shown_copy|get_item:reason %}
+                    <span class="pill">{{ info.label|default:reason }}</span>
+                    {% endwith %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if pet.apply_hint %}
+            <p style="margin: 0;"><strong>Next:</strong> {{ pet.apply_hint }}</p>
+            {% endif %}
+
+            <div class="actions">
+                <a class="button" href="{% url 'pet_apply' pet.pet_id %}">Apply</a>
+                <a class="button secondary" href="/pets/{{ pet.pet_id }}/">Open full profile</a>
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+{% endblock %}

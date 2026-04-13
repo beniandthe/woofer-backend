@@ -3,11 +3,16 @@ from . import views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("likes/", views.likes, name="likes"),
     path("pets/<uuid:pet_id>/like/", views.like_pet, name="like_pet"),
+    path("pets/<uuid:pet_id>/unlike/", views.unlike_pet, name="unlike_pet"),
     path("pets/<uuid:pet_id>/apply/", views.apply_pet, name="pet_apply"),
     path("profile/", views.profile, name="profile"),
     path("applications/", views.applications, name="applications"),
+    path("review/listings/", views.listing_review, name="listing_review"),
+    path("compare/", views.compare_pets, name="compare_pets"),
     path("pets/<uuid:pet_id>/pass/", views.pass_pet, name="pass_pet"),
+    path("shortlist/", views.shortlist, name="shortlist"),
     path("interests/", views.interests, name="interests"),
     path("pets/<uuid:pet_id>/", views.pet_detail, name="pet_detail"),
     path("foster/", views.foster, name="foster"),

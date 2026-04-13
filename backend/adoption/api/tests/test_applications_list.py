@@ -1,10 +1,13 @@
 import json
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 
 from adoption.models import Organization, Pet, Application
+from adoption.api.serializers.applications_list import ApplicationsListItemSerializer
 
 
 User = get_user_model()
@@ -20,6 +23,10 @@ class ApplicationsListTests(TestCase):
             name="Test Org",
             contact_email="org@example.com",
             location="LA",
+            adoption_process="Submit the form, then schedule a meet-and-greet.",
+            adoption_url="https://example.org/adopt",
+            meet_pets="Meet by appointment only.",
+            is_common_application_accepted=True,
             is_active=True,
         )
 
@@ -36,13 +43,15 @@ class ApplicationsListTests(TestCase):
             temperament_tags=[],
             apply_url="https://example.org/apply",
             apply_hint="Apply via Test Org",
+            adoption_fee="$250",
+            adoption_requirements=["Good with kids", "Requires a yard"],
         )
 
         Application.objects.create(
             user=self.user,
             pet=self.pet,
             organization=self.org,
-            payload={},
+            payload={"message": "We are ready for a medium-energy dog."},
             handoff_payload={
                 "version": "v1",
                 "type": "APPLICATION_HANDOFF",
@@ -75,8 +84,13 @@ class ApplicationsListTests(TestCase):
         # demo-grade fields
         self.assertIn("apply_url", item)
         self.assertIn("apply_hint", item)
+        self.assertIn("organization_contact_email", item)
+        self.assertEqual(item["organization_contact_email"], "org@example.com")
         self.assertEqual(item["apply_url"], "https://example.org/apply")
         self.assertEqual(item["apply_hint"], "Apply via Test Org")
+        self.assertEqual(item["applicant_message"], "We are ready for a medium-energy dog.")
+        self.assertEqual(item["adoption"]["fee"], "$250")
+        self.assertEqual(item["adoption"]["requirements"], ["Good with kids", "Requires a yard"])
 
         self.assertIn("email_status", item)
         self.assertIn("created_at", item)
@@ -95,3 +109,16 @@ class ApplicationsListTests(TestCase):
         self.assertEqual(item["handoff"]["type"], "APPLICATION_HANDOFF")
         self.assertTrue(item["handoff"]["disclaimer"]["application_is_not_approval"])
         self.assertTrue(item["handoff"]["apply_url_present"])
+        self.assertIn("journey", item)
+        self.assertEqual(item["journey"]["stage"], "COMPLETE_RESCUE_FORM")
+        self.assertEqual(item["journey"]["tone"], "action_required")
+
+    def test_applications_list_serializer_uses_selected_related_data(self):
+        apps = list(Application.objects.for_user_list(self.user))
+
+        with CaptureQueriesContext(connection) as captured:
+            data = ApplicationsListItemSerializer(apps, many=True).data
+
+        self.assertEqual(len(data), 1)
+        self.assertIn("display", data[0]["pet"])
+        self.assertEqual(len(captured), 0)

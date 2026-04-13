@@ -1,76 +1,151 @@
-<!doctype html>
-<html>
-<head>
-    <meta charset="utf-8" />
-    <title>Woofer - Profile</title>
-</head>
-<body style="font-family: system-ui, sans-serif; margin: 0; padding: 24px; max-width: 960px;">
-    <p style="margin-top: 0;">
-        <a href="/">Home</a> |
-        <a href="/foster/">Foster</a> |
-        <a href="/learn/">Learn</a> |
-        <a href="/stories/">Stories</a> |
-        <a href="/community/">Community</a> |
-        <a href="/interests/">Saved</a> |
-        <a href="/applications/">My Applications</a> |
-    </p>
+{% extends "base.html" %}
 
-    <h1>Profile</h1>
+{% block title %}Woofer - Match Profile{% endblock %}
+
+{% block content %}
+    <section class="page-hero">
+        <p class="eyebrow">Match Profile</p>
+        <h1 class="page-title">Match Profile</h1>
+        <p class="page-subtitle">
+            Shape the feed around the kind of companion, home setup, and travel radius that feel realistic for you.
+        </p>
+        {% if match_profile.chips %}
+        <div class="metric-strip">
+            {% for chip in match_profile.chips %}
+            <span class="pill">{{ chip }}</span>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </section>
 
     {% if msg %}
-    <p><strong>{{ msg }}</strong></p>
+    <div class="notice"><strong>{{ msg|title }}</strong></div>
     {% endif %}
 
-    <form method="post">
+    <form method="post" class="stack">
         {% csrf_token %}
 
-        <label>Home type</label>
-        <select name="home_type">
-            <option value="APARTMENT" {% if profile.home_type == "APARTMENT" %}selected{% endif %}>Apartment</option>
-            <option value="HOUSE" {% if profile.home_type == "HOUSE" %}selected{% endif %}>House</option>
-            <option value="OTHER" {% if profile.home_type == "OTHER" %}selected{% endif %}>Other</option>
-        </select>
+        <section class="panel stack">
+            <div>
+                <h2 class="section-title">Who are you hoping to meet?</h2>
+                <p class="section-copy">Pick the pet types you want prioritized in your feed.</p>
+            </div>
+            <div class="option-grid">
+                {% for option in species_options %}
+                <label class="option-card">
+                    <input type="checkbox"
+                           name="preferred_species"
+                           value="{{ option.value }}"
+                           {% if option.value in match_profile.selected_species %}checked{% endif %} />
+                    <strong>{{ option.label }}</strong>
+                </label>
+                {% endfor %}
+            </div>
+        </section>
 
-        <p>
-            <label><input type="checkbox" name="has_kids" {% if profile.has_kids %}checked{% endif %}> Has kids</label><br />
-            <label><input type="checkbox" name="has_dogs" {% if profile.has_dogs %}checked{% endif %}> Has dogs</label><br />
-            <label><input type="checkbox" name="has_cats" {% if profile.has_cats %}checked{% endif %}> Has cats</label><br />
-            <label><input type="checkbox" name="open_to_foster" {% if profile.preferences.open_to_foster %}checked{% endif %}> Open to fostering</label>
-        </p>
+        <section class="panel stack">
+            <div>
+                <h2 class="section-title">What size feels right?</h2>
+                <p class="section-copy">This helps Woofer steer you toward homes and routines that match reality better.</p>
+            </div>
+            <div class="option-grid">
+                {% for option in size_options %}
+                <label class="option-card">
+                    <input type="checkbox"
+                           name="preferred_sizes"
+                           value="{{ option.value }}"
+                           {% if option.value in match_profile.selected_sizes %}checked{% endif %} />
+                    <strong>{{ option.label }}</strong>
+                </label>
+                {% endfor %}
+            </div>
+        </section>
 
-        <label>Activity level</label>
-        <select name="activity_level">
-            <option value="LOW" {% if profile.activity_level == "LOW" %}selected{% endif %}>Low</option>
-            <option value="MED" {% if profile.activity_level == "MED" %}selected{% endif %}>Medium</option>
-            <option value="HIGH" {% if profile.activity_level == "HIGH" %}selected{% endif %}>High</option>
-        </select>
+        <section class="panel stack">
+            <div>
+                <h2 class="section-title">Age preferences</h2>
+                <p class="section-copy">Use this to bias the feed, not to create hard walls.</p>
+            </div>
+            <div class="option-grid">
+                {% for option in age_options %}
+                <label class="option-card">
+                    <input type="checkbox"
+                           name="preferred_age_groups"
+                           value="{{ option.value }}"
+                           {% if option.value in match_profile.selected_age_groups %}checked{% endif %} />
+                    <strong>{{ option.label }}</strong>
+                </label>
+                {% endfor %}
+            </div>
+        </section>
 
-        <br /><br />
+        <section class="panel stack">
+            <div>
+                <h2 class="section-title">Your household</h2>
+                <p class="section-copy">This helps with fit guidance, especially around space, activity, and other animals.</p>
+            </div>
 
-        <label>Experience level</label>
-        <select name="experience_level">
-            <option value="NEW" {% if profile.experience_level == "NEW" %}selected{% endif %}>New</option>
-            <option value="SOME" {% if profile.experience_level == "SOME" %}selected{% endif %}>Some</option>
-            <option value="EXPERIENCED" {% if profile.experience_level == "EXPERIENCED" %}selected{% endif %}>Experienced</option>
-        </select>
+            <div class="field-grid">
+                <label>
+                    Home type
+                    <select name="home_type">
+                        <option value="APARTMENT" {% if profile.home_type == "APARTMENT" %}selected{% endif %}>Apartment</option>
+                        <option value="HOUSE" {% if profile.home_type == "HOUSE" %}selected{% endif %}>House</option>
+                        <option value="OTHER" {% if profile.home_type == "OTHER" %}selected{% endif %}>Other</option>
+                    </select>
+                </label>
 
-        <br /><br />
+                <label>
+                    Activity level
+                    <select name="activity_level">
+                        <option value="LOW" {% if profile.activity_level == "LOW" %}selected{% endif %}>Low</option>
+                        <option value="MED" {% if profile.activity_level == "MED" %}selected{% endif %}>Medium</option>
+                        <option value="HIGH" {% if profile.activity_level == "HIGH" %}selected{% endif %}>High</option>
+                    </select>
+                </label>
 
-        <label>Home ZIP / Postal Code</label>
-        <input type="text" name="home_postal_code" value="{{ profile.home_postal_code|default:'' }}" />
+                <label>
+                    Experience level
+                    <select name="experience_level">
+                        <option value="NEW" {% if profile.experience_level == "NEW" %}selected{% endif %}>New</option>
+                        <option value="SOME" {% if profile.experience_level == "SOME" %}selected{% endif %}>Some</option>
+                        <option value="EXPERIENCED" {% if profile.experience_level == "EXPERIENCED" %}selected{% endif %}>Experienced</option>
+                    </select>
+                </label>
+            </div>
 
-        <br /><br />
+            <div class="option-grid">
+                <label class="option-card"><input type="checkbox" name="has_kids" {% if profile.has_kids %}checked{% endif %}> <strong>Has kids at home</strong></label>
+                <label class="option-card"><input type="checkbox" name="has_dogs" {% if profile.has_dogs %}checked{% endif %}> <strong>Has dogs at home</strong></label>
+                <label class="option-card"><input type="checkbox" name="has_cats" {% if profile.has_cats %}checked{% endif %}> <strong>Has cats at home</strong></label>
+                <label class="option-card"><input type="checkbox" name="open_to_foster" {% if match_profile.open_to_foster %}checked{% endif %}> <strong>Open to fostering</strong></label>
+            </div>
+        </section>
 
-        <label>Max distance (miles)</label>
-        <input type="number"
-               name="max_distance_miles"
-               min="1"
-               max="1000"
-               value="{{ profile.preferences.max_distance_miles|default:'' }}" />
+        <section class="panel stack">
+            <div>
+                <h2 class="section-title">Distance and location</h2>
+                <p class="section-copy">Nearby mode and realistic travel filters work best once this is filled in.</p>
+            </div>
+            <div class="field-grid">
+                <label>
+                    Home ZIP / Postal Code
+                    <input type="text" name="home_postal_code" value="{{ profile.home_postal_code|default:'' }}" />
+                </label>
+                <label>
+                    Max distance (miles)
+                    <input type="number"
+                           name="max_distance_miles"
+                           min="1"
+                           max="1000"
+                           value="{{ match_profile.max_distance_miles|default:'' }}" />
+                </label>
+            </div>
+        </section>
 
-        <br /><br />
-
-        <button type="submit">Save</button>
+        <div class="toolbar" style="justify-content: space-between;">
+            <p class="section-copy" style="margin: 0;">Save this any time. Your feed will update around these preferences.</p>
+            <button type="submit">Save match profile</button>
+        </div>
     </form>
-</body>
-</html>
+{% endblock %}

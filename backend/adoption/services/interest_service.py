@@ -12,7 +12,7 @@ class InterestService:
         - Otherwise create it.
         """
         # Ensure pet exists 404 handled by caller via get_object_or_404 or DoesNotExist
-        pet = Pet.objects.get(pet_id=pet_id)
+        pet = Pet.objects.publicly_visible().get(pet_id=pet_id)
 
         try:
             with transaction.atomic():
@@ -23,13 +23,26 @@ class InterestService:
                 return interest, created
         except IntegrityError:
             # Uniqueness constraint (user, pet) ensures dedupe
-            return Interest.objects.get(user=user, pet=pet), False
+            return Interest.objects.select_related("pet").get(user=user, pet=pet), False
 
     @staticmethod
     def list_interests(user):
-        return (
-            Interest.objects
-            .select_related("pet", "pet__organization")
-            .filter(user=user)
-            .order_by("-created_at")
-        )
+        return Interest.objects.for_user_list(user)
+
+    @staticmethod
+    def remove_interest(user, pet_id):
+        deleted, _ = Interest.objects.filter(user=user, pet_id=pet_id).delete()
+        return deleted > 0
+
+    @staticmethod
+    def get_interest_map(user, pet_ids):
+        if not pet_ids:
+            return {}
+
+        return {
+            str(pet_id): notification_status
+            for pet_id, notification_status in Interest.objects.filter(
+                user=user,
+                pet_id__in=pet_ids,
+            ).values_list("pet_id", "notification_status")
+        }

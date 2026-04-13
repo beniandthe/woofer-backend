@@ -1,53 +1,69 @@
-<!doctype html>
-<html>
-<head>
-    <meta charset="utf-8" />
-    <title>Woofer - Saved</title>
-</head>
-<body>
-    <p>
-        <a href="/">Home</a> |
-        <a href="/foster/">Foster</a> |
-        <a href="/learn/">Learn</a> |
-        <a href="/stories/">Stories</a> |
-        <a href="/community/">Community</a> |
-        <a href="/applications/">My Applications</a> |
-        <a href="/profile/">Profile</a>
-    </p>
+{% extends "base.html" %}
 
-    <h1>Saved (Liked) Pets</h1>
+{% block title %}Woofer - Likes{% endblock %}
+
+{% block content %}
+    {% if msg == "removed" %}
+    <div class="notice"><strong>Removed from likes.</strong> You can always like them again from the feed or pet page.</div>
+    {% elif msg == "compare_min" %}
+    <div class="notice"><strong>Pick at least two pets.</strong> Compare works best when you keep the set small and side by side.</div>
+    {% elif msg == "compare_max" %}
+    <div class="notice"><strong>Keep compare focused.</strong> Choose up to {{ max_compare_pets }} pets at a time.</div>
+    {% endif %}
+
+    <section class="page-hero">
+        <p class="eyebrow">Likes</p>
+        <h1 class="page-title">Likes</h1>
+        <p class="page-subtitle">
+            Keep the pets you liked in one place while you compare and decide where to reach out next.
+        </p>
+    </section>
 
     {% if items %}
-    <ul>
+    <form id="compare-form" method="get" action="{% url 'compare_pets' %}"></form>
+
+    <section class="panel">
+        <div class="toolbar" style="justify-content: space-between;">
+            <p style="margin: 0;"><strong>{{ likes_count }}</strong> pet{{ likes_count|pluralize }} in your likes.</p>
+            <button type="submit" form="compare-form">Compare selected</button>
+        </div>
+    </section>
+
+    <ul class="list-reset stack">
         {% for interest in items %}
         {% with pet=interest.pet %}
-        <li style="margin-bottom: 16px; padding: 12px; border: 1px solid #333; border-radius: 10px;">
-            <a href="/pets/{{ pet.pet_id }}/">
-                {{ pet.name }}
-            </a>
-            {% if pet.organization %}
-            — <em>{{ pet.organization.name }}{% if pet.organization.location %} ({{ pet.organization.location }}){% endif %}</em>
+        <li class="panel">
+            <div class="toolbar" style="justify-content: space-between; align-items: flex-start;">
+                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                    <input form="compare-form"
+                           type="checkbox"
+                           name="pet_id"
+                           value="{{ pet.pet_id }}"
+                           aria-label="Select {{ pet.name }} for compare"
+                           style="margin-top: 6px;" />
+                    <div>
+                        <strong style="font-size: 1.15rem;"><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
+                        {% if pet.organization %}
+                        <div class="meta-line">
+                            {{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <small class="muted">Saved {{ interest.created_at }}</small>
+            </div>
+
+            {% if pet.display.summary or pet.ai_description %}
+            <p style="margin: 12px 0 0 0;">{{ pet.display.summary|default:pet.ai_description }}</p>
             {% endif %}
 
-            {% if pet.ai_description %}
-            <div style="margin-top: 8px;">
-                <small>{{ pet.ai_description }}</small>
-            </div>
-            {% endif %}
-
-            <div style="margin-top: 8px;">
-                <small><strong>Saved ✓</strong></small>
-            </div>
-
-            <div style="display:flex; gap:8px; margin-top:8px;">
-                <form method="post" action="{% url 'pet_apply' pet.pet_id %}">
+            <div class="actions" style="margin-top: 12px;">
+                <span class="pill">Liked</span>
+                <a class="button" href="{% url 'pet_apply' pet.pet_id %}">Apply</a>
+                <form method="post" action="{% url 'unlike_pet' pet.pet_id %}">
                     {% csrf_token %}
-                    <button type="submit">Apply</button>
-                </form>
-
-                <form method="post" action="/pets/{{ pet.pet_id }}/pass/" style="display:inline;">
-                    {% csrf_token %}
-                    <button type="submit">Pass</button>
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                    <button type="submit" class="secondary">Unlike</button>
                 </form>
             </div>
         </li>
@@ -55,8 +71,12 @@
         {% endfor %}
     </ul>
     {% else %}
-    <p>You haven’t saved any pets yet.</p>
-    <p><a href="/">Browse the feed</a></p>
+    <section class="panel empty-state">
+        <p><strong>Your likes will show up here when something clicks.</strong></p>
+        <p class="muted">Like a pet from the feed or pet page and it'll show up here.</p>
+        <div class="actions">
+            <a class="button secondary" href="/">Browse the feed</a>
+        </div>
+    </section>
     {% endif %}
-</body>
-</html>
+{% endblock %}

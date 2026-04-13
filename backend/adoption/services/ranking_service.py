@@ -13,18 +13,29 @@ BOOST_RETURNED = 0.25
 BOOST_PROFILE_ACTIVITY_MATCH = 0.10
 BOOST_PROFILE_HOME_MATCH = 0.08
 BOOST_PROFILE_EXPERIENCE_MATCH = 0.07
+BOOST_PASS_FEEDBACK_VISIBILITY = 0.08
+BOOST_PASS_FEEDBACK_DISTANCE_MATCH = 0.06
+BOOST_PASS_FEEDBACK_HOME_MATCH = 0.05
+BOOST_PASS_FEEDBACK_ACTIVITY_MATCH = 0.05
 
 # cap total boost influence so boosted pets don't permanently dominate
 MAX_TOTAL_BOOST = 0.40
+MAX_PASS_FEEDBACK_BOOST = 0.14
 
-# Feed diversity (deterministic) used by PetFeedService 
-DIVERSITY_TARGET_BOOSTED_RATIO = 0.40  
+# Feed diversity (deterministic) used by PetFeedService
+DIVERSITY_TARGET_BOOSTED_RATIO = 0.60
 DIVERSITY_RATIO_MIN = 0.20
 DIVERSITY_RATIO_MAX = 0.60
+DIVERSITY_MIN_NORMAL_PER_PAGE = 1
 
-# Diversity targets (tunable, deterministic)
-DIVERSITY_TARGET_BOOSTED_RATIO = 0.60  
-DIVERSITY_MIN_NORMAL_PER_PAGE = 1      
+VISIBILITY_BOOST_REASONS = {
+    "LONG_STAY_BOOST",
+    "SENIOR_BOOST",
+    "MEDICAL_BOOST",
+    "OVERLOOKED_GROUP_BOOST",
+    "RECENTLY_RETURNED_BOOST",
+    "PASS_FEEDBACK_VISIBILITY_BOOST",
+}
 
 
 @dataclass(frozen=True)
@@ -82,6 +93,50 @@ class RankingService:
 
         return boost, reasons
 
+    @staticmethod
+    def _pass_feedback_boost(pet: Pet, profile: Optional[AdopterProfile]) -> Tuple[float, List[str]]:
+        """
+        Mission-aligned rerouting boost.
+        Repeated pass signals should not bury a pet globally; they should help route
+        that pet toward adopters whose profile looks more compatible with the mismatch pattern.
+        """
+        feedback = getattr(pet, "_woofer_pass_feedback", None) or {}
+        if not feedback:
+            return 0.0, []
+
+        total_feedback = sum(int(count) for count in feedback.values())
+        if total_feedback < 2:
+            return 0.0, []
+
+        boost = 0.0
+        reasons: List[str] = []
+
+        circumstantial_passes = int(feedback.get("TOO_FAR", 0)) + int(feedback.get("NOT_RIGHT_NOW", 0))
+        if circumstantial_passes >= 2:
+            boost += BOOST_PASS_FEEDBACK_VISIBILITY
+            reasons.append("PASS_FEEDBACK_VISIBILITY_BOOST")
+
+        if profile is None:
+            return min(boost, MAX_PASS_FEEDBACK_BOOST), reasons
+
+        if profile.home_postal_code and int(feedback.get("TOO_FAR", 0)) >= 2:
+            boost += BOOST_PASS_FEEDBACK_DISTANCE_MATCH
+            reasons.append("PASS_FEEDBACK_DISTANCE_MATCH")
+
+        if profile.home_type == AdopterProfile.HomeType.HOUSE and int(feedback.get("TOO_BIG", 0)) >= 2:
+            boost += BOOST_PASS_FEEDBACK_HOME_MATCH
+            reasons.append("PASS_FEEDBACK_HOME_MATCH")
+
+        energy_mismatch_count = int(feedback.get("TOO_HIGH_ENERGY", 0)) + int(feedback.get("TOO_YOUNG", 0))
+        if profile.activity_level == AdopterProfile.ActivityLevel.HIGH and energy_mismatch_count >= 2:
+            boost += BOOST_PASS_FEEDBACK_ACTIVITY_MATCH
+            reasons.append("PASS_FEEDBACK_ACTIVITY_MATCH")
+
+        if boost > MAX_PASS_FEEDBACK_BOOST:
+            boost = MAX_PASS_FEEDBACK_BOOST
+
+        return boost, reasons
+
 
 
     @staticmethod
@@ -119,6 +174,10 @@ class RankingService:
             score += p_boost
             reasons.extend(p_reasons)
 
+        pass_feedback_boost, pass_feedback_reasons = RankingService._pass_feedback_boost(pet, profile)
+        score += pass_feedback_boost
+        reasons.extend(pass_feedback_reasons)
+
         # cap total boost
         if total_boost > MAX_TOTAL_BOOST:
             total_boost = MAX_TOTAL_BOOST
@@ -132,6 +191,8 @@ class RankingService:
         ranked: List[RankedPet] = []
         for p in pets:
             score, reasons = RankingService.score_pet(p, profile=profile)
+            setattr(p, "_woofer_rank_reasons", tuple(reasons))
+            setattr(p, "_woofer_rank_score", score)
             ranked.append(RankedPet(pet=p, score=score, reasons=reasons))
 
         # Deterministic ordering score DESC, then pet_id DESC
@@ -140,15 +201,22 @@ class RankingService:
 
     @staticmethod
     def reasons_for_pet(pet: Pet) -> List[str]:
+        cached_reasons = getattr(pet, "_woofer_rank_reasons", None)
+        if cached_reasons is not None:
+            return list(cached_reasons)
+
         _, reasons = RankingService.score_pet(pet)
+        setattr(pet, "_woofer_rank_reasons", tuple(reasons))
         return reasons
 
     @staticmethod
     def is_boosted(reasons: List[str]) -> bool:
         """
-        A ranked pet is considered "boosted" if it has any bias-correction reasons.
-        Deterministic, server-only. Used for feed diversity slotting.
+        A ranked pet is considered "boosted" only when it has a visibility/fairness
+        reason that justifies extra feed protection.
+        Compatibility and routing reasons still affect score, but they should not
+        turn a pet into an "overlooked" item for diversity slotting.
         """
-        return bool(reasons)
+        return any(reason in VISIBILITY_BOOST_REASONS for reason in reasons)
 
 

@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% load woofer_extras %}
+
+{% block title %}Woofer - Listing Review{% endblock %}
+
+{% block content %}
+    <section class="page-hero">
+        <p class="eyebrow">Internal Review</p>
+        <h1 class="page-title">Listing Review</h1>
+        <p class="page-subtitle">
+            Review the listings Woofer held out of the feed, see why they were classified that way, and watch which ones are close to promotion.
+        </p>
+        <div class="metric-strip">
+            <span class="metric-chip"><strong>{{ summary.total_count|default:0 }}</strong> tracked</span>
+            <span class="metric-chip"><strong>{{ summary.needs_review_count|default:0 }}</strong> need review</span>
+            <span class="metric-chip"><strong>{{ summary.pending_promotion_count|default:0 }}</strong> pending promotion</span>
+            <span class="metric-chip"><strong>{{ summary.by_state.HELD|default:0 }}</strong> held</span>
+            <span class="metric-chip"><strong>{{ summary.by_state.ALT_USAGE|default:0 }}</strong> alternate usage</span>
+        </div>
+    </section>
+
+    <section class="panel stack">
+        <div>
+            <h2 class="section-title">Filter the queue</h2>
+            <p class="section-copy">This stays off the main adopter navigation so we can keep the product clean while still reviewing classification decisions.</p>
+        </div>
+        <form method="get" class="field-grid">
+            <label>
+                Publish state
+                <select name="publish_state">
+                    {% for option in state_options %}
+                    <option value="{{ option.value }}" {% if filters.publish_state == option.value %}selected{% endif %}>{{ option.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>
+                Listing kind
+                <select name="listing_kind">
+                    {% for option in kind_options %}
+                    <option value="{{ option.value }}" {% if filters.listing_kind == option.value %}selected{% endif %}>{{ option.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <div class="toolbar">
+                <button type="submit">Apply filters</button>
+                <a class="button secondary" href="/review/listings/">Reset</a>
+            </div>
+        </form>
+    </section>
+
+    <section class="grid-two">
+        <div class="stack">
+            <div class="panel stack">
+                <div>
+                    <h2 class="section-title">Queue</h2>
+                    <p class="section-copy">Held and alternate-use listings stay stored here instead of quietly disappearing.</p>
+                </div>
+
+                {% if items %}
+                <ul class="list-reset stack">
+                    {% for item in items %}
+                    <li class="panel panel--soft panel--quiet stack">
+                        <div class="toolbar">
+                            <div>
+                                <h3 class="section-title" style="margin-bottom: 4px;">{{ item.pet_name }}</h3>
+                                <p class="section-copy">
+                                    {{ item.source }} · {{ item.external_id }}
+                                    {% if item.organization_name %} · {{ item.organization_name }}{% endif %}
+                                </p>
+                            </div>
+                            <div class="metric-strip">
+                                <span class="pill">{{ item.publish_state|enum_label }}</span>
+                                <span class="pill">{{ item.listing_kind|enum_label }}</span>
+                                {% if item.clean_eval_streak %}
+                                <span class="pill">Clean streak {{ item.clean_eval_streak }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="review-meta">
+                            <span class="muted">{{ item.photo_count }} photos</span>
+                            <span class="muted">{% if item.has_description %}Has description{% else %}Missing description{% endif %}</span>
+                            {% if item.last_seen_at %}<span class="muted">Last seen {{ item.last_seen_at|date:"Y-m-d H:i" }}</span>{% endif %}
+                        </div>
+
+                        {% if item.quality_flags %}
+                        <div class="metric-strip">
+                            {% for flag in item.quality_flags %}
+                            <span class="pill">{{ flag|enum_label }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
+                        {% if item.latest_transition %}
+                        <div class="panel panel--soft panel--quiet">
+                            <strong>{{ item.latest_transition.transition_kind|enum_label }}</strong>
+                            <p class="muted" style="margin: 6px 0 0;">
+                                {{ item.latest_transition.note }}
+                                {% if item.latest_transition.created_at %} · {{ item.latest_transition.created_at|date:"Y-m-d H:i" }}{% endif %}
+                            </p>
+                        </div>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <div class="empty-state">
+                    <p><strong>No listings match these filters.</strong></p>
+                    <p class="muted">That usually means the current queue is clear for this slice of data.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <aside class="stack">
+            <section class="panel stack">
+                <div>
+                    <h2 class="section-title">Recent transitions</h2>
+                    <p class="section-copy">Promotion and demotion history stays visible so classification changes are understandable later.</p>
+                </div>
+
+                {% if recent_events %}
+                <ul class="list-reset stack">
+                    {% for event in recent_events %}
+                    <li class="mini-card stack" style="gap: 8px;">
+                        <div class="toolbar">
+                            <strong>{{ event.transition_kind|enum_label }}</strong>
+                            <span class="muted">{{ event.created_at|date:"Y-m-d H:i" }}</span>
+                        </div>
+                        <p style="margin: 0;">
+                            {{ event.source }} · {{ event.external_id }}
+                        </p>
+                        <p class="muted" style="margin: 0;">
+                            {{ event.from_publish_state|default:"None"|enum_label }} to {{ event.to_publish_state|default:"None"|enum_label }}
+                            {% if event.to_listing_kind %} · {{ event.to_listing_kind|enum_label }}{% endif %}
+                        </p>
+                        {% if event.note %}
+                        <p class="muted" style="margin: 0;">{{ event.note }}</p>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <div class="empty-state">
+                    <p><strong>No transitions recorded yet.</strong></p>
+                    <p class="muted">They will appear here as new ingests reclassify listings.</p>
+                </div>
+                {% endif %}
+            </section>
+
+            <section class="panel stack">
+                <div>
+                    <h2 class="section-title">Current mix</h2>
+                    <p class="section-copy">A quick snapshot of what the queue mostly contains right now.</p>
+                </div>
+                <div class="metric-strip">
+                    <span class="metric-chip"><strong>{{ summary.by_kind.INCOMPLETE|default:0 }}</strong> incomplete</span>
+                    <span class="metric-chip"><strong>{{ summary.by_kind.FOSTER_APPEAL|default:0 }}</strong> foster appeals</span>
+                    <span class="metric-chip"><strong>{{ summary.by_kind.ORG_PROMO|default:0 }}</strong> org promos</span>
+                    <span class="metric-chip"><strong>{{ summary.by_kind.ADOPTABLE_PET|default:0 }}</strong> adoptable</span>
+                </div>
+            </section>
+        </aside>
+    </section>
+{% endblock %}
