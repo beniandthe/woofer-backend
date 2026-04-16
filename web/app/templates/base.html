@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="{% static 'site.css' %}" />
     {% block extra_head %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
     <header class="app-shell__topbar">
         <div class="app-shell__inner topbar-row">
             <a class="brand" href="{% if woofer_shell == 'app' %}/app/{% else %}/{% endif %}" aria-label="Woofer home">
@@ -20,14 +20,9 @@
                     <span class="brand__status">Current design implementation (beta) · v1.1 next</span>
                 </span>
             </a>
+            {% if woofer_shell != "public" %}
             <nav class="topnav" aria-label="Primary">
-                {% if woofer_shell == "public" %}
-                    {% if woofer_has_backend_access %}
-                    <a class="nav-link" href="/app/">Open app</a>
-                    {% endif %}
-                    <a class="nav-link {% if request.path|starts_with:'/login/' %}is-active{% endif %}" href="/login/">Sign in</a>
-                    <a class="nav-link nav-link--strong {% if request.path|starts_with:'/signup/' %}is-active{% endif %}" href="/signup/">Create account</a>
-                {% else %}
+                {% if woofer_shell != "public" %}
                     <a class="nav-link {% if request.path|starts_with:'/app/' or request.path|starts_with:'/pets/' %}is-active{% endif %}" href="/app/">Home</a>
                     <a class="nav-link {% if request.path|starts_with:'/likes/' or request.path|starts_with:'/shortlist/' or request.path|starts_with:'/compare/' or request.path|starts_with:'/interests/' %}is-active{% endif %}" href="/likes/">Likes</a>
                     <a class="nav-link {% if request.path|starts_with:'/applications/' %}is-active{% endif %}" href="/applications/">Applications</a>
@@ -50,6 +45,7 @@
                     {% endif %}
                 {% endif %}
             </nav>
+            {% endif %}
         </div>
     </header>
 

@@ -79,6 +79,99 @@ class PetsFeedTests(TestCase):
         ids2 = {item["pet_id"] for item in p2["data"]["items"]}
         self.assertTrue(ids1.isdisjoint(ids2))
 
+    def test_best_match_pagination_does_not_repeat_after_diversity_mixing(self):
+        now = timezone.now()
+
+        normal_1 = Pet.objects.create(
+            source="TEST",
+            external_id="normal-1",
+            organization=self.org,
+            name="Normal 1",
+            species=Pet.Species.DOG,
+            status=Pet.Status.ACTIVE,
+            listed_at=now,
+            photos=[],
+            ai_description="x",
+            temperament_tags=[],
+        )
+        normal_2 = Pet.objects.create(
+            source="TEST",
+            external_id="normal-2",
+            organization=self.org,
+            name="Normal 2",
+            species=Pet.Species.DOG,
+            status=Pet.Status.ACTIVE,
+            listed_at=now - timezone.timedelta(minutes=1),
+            photos=[],
+            ai_description="x",
+            temperament_tags=[],
+        )
+        boosted_1 = Pet.objects.create(
+            source="TEST",
+            external_id="boosted-1",
+            organization=self.org,
+            name="Boosted 1",
+            species=Pet.Species.DOG,
+            status=Pet.Status.ACTIVE,
+            listed_at=now - timezone.timedelta(days=10),
+            photos=[],
+            ai_description="x",
+            temperament_tags=[],
+        )
+        boosted_2 = Pet.objects.create(
+            source="TEST",
+            external_id="boosted-2",
+            organization=self.org,
+            name="Boosted 2",
+            species=Pet.Species.DOG,
+            status=Pet.Status.ACTIVE,
+            listed_at=now - timezone.timedelta(days=11),
+            photos=[],
+            ai_description="x",
+            temperament_tags=[],
+        )
+        boosted_3 = Pet.objects.create(
+            source="TEST",
+            external_id="boosted-3",
+            organization=self.org,
+            name="Boosted 3",
+            species=Pet.Species.DOG,
+            status=Pet.Status.ACTIVE,
+            listed_at=now - timezone.timedelta(days=12),
+            photos=[],
+            ai_description="x",
+            temperament_tags=[],
+        )
+
+        RiskClassification.objects.create(pet=boosted_1, is_long_stay=True)
+        RiskClassification.objects.create(pet=boosted_2, is_long_stay=True)
+        RiskClassification.objects.create(pet=boosted_3, is_long_stay=True)
+
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        first = client.get("/api/v1/pets?limit=3&mode=best_match")
+        self.assertEqual(first.status_code, 200)
+        page_1 = json.loads(first.content.decode("utf-8"))
+        ids_1 = [item["pet_id"] for item in page_1["data"]["items"]]
+
+        second = client.get(f"/api/v1/pets?limit=3&mode=best_match&cursor={page_1['data']['next_cursor']}")
+        self.assertEqual(second.status_code, 200)
+        page_2 = json.loads(second.content.decode("utf-8"))
+        ids_2 = [item["pet_id"] for item in page_2["data"]["items"]]
+
+        combined_ids = ids_1 + ids_2
+
+        self.assertTrue(set(ids_1).isdisjoint(ids_2))
+        self.assertTrue(
+            {str(normal_1.pet_id), str(normal_2.pet_id)}.intersection(combined_ids),
+            "Expected at least one normal pet across the first two pages.",
+        )
+        self.assertTrue(
+            {str(boosted_1.pet_id), str(boosted_2.pet_id), str(boosted_3.pet_id)}.intersection(combined_ids),
+            "Expected at least one boosted pet across the first two pages.",
+        )
+
     def test_feed_excludes_interested_pets(self):
         # Create interest for this user+pet
         Interest.objects.create(

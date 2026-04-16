@@ -6,6 +6,7 @@ def woofer_shell(request):
         "/",
         "/login/",
         "/signup/",
+        "/account/setup/",
     }
 
     account = get_backend_account(request)

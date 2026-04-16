@@ -207,13 +207,13 @@ def api_login(request, *, email: str, password: str) -> Dict[str, Any]:
     return payload
 
 
-def api_signup(request, *, first_name: str, email: str, password: str) -> Dict[str, Any]:
+def api_signup(request, *, first_name: str, last_name: str, email: str, password: str) -> Dict[str, Any]:
     clear_backend_auth(request)
     _, payload = _request(
         "POST",
         "/api/v1/auth/signup",
         request=request,
-        json_body={"first_name": first_name, "email": email, "password": password},
+        json_body={"first_name": first_name, "last_name": last_name, "email": email, "password": password},
         include_dev_auth=False,
     )
     return payload

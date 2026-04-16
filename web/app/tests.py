@@ -54,9 +54,15 @@ class LandingAndAuthViewTests(TestCase):
         response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Find the right pet with a calmer, kinder adoption flow.")
+        self.assertContains(response, "Sign in to Woofer")
         self.assertContains(response, "Create account")
         self.assertContains(response, "Sign in")
+        self.assertContains(response, "landing-intro")
+        self.assertContains(response, "landing_intro.js")
+        self.assertContains(response, "landing-shell")
+        self.assertNotContains(response, "Open local app")
+        self.assertNotContains(response, "Sign in to keep your Woofer progress close.")
+        self.assertNotContains(response, 'aria-label="Primary"')
         self.assertNotContains(response, "Applications")
 
     def test_landing_redirects_authenticated_session_to_app(self):
@@ -85,19 +91,128 @@ class LandingAndAuthViewTests(TestCase):
         mock_api_login.assert_called_once()
 
     @patch("app.views.api_signup")
-    def test_signup_posts_and_redirects_to_app(self, mock_api_signup):
+    def test_signup_posts_and_redirects_to_account_setup(self, mock_api_signup):
         response = self.client.post(
             "/signup/",
             {
                 "first_name": "Amy",
+                "last_name": "Rivera",
                 "email": "amy@example.com",
                 "password": "secretpass123",
             },
         )
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], "/app/")
-        mock_api_signup.assert_called_once()
+        self.assertEqual(response["Location"], "/account/setup/")
+        mock_api_signup.assert_called_once_with(
+            ANY,
+            first_name="Amy",
+            last_name="Rivera",
+            email="amy@example.com",
+            password="secretpass123",
+        )
+
+    def test_account_setup_redirects_to_login_without_session(self):
+        response = self.client.get("/account/setup/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/login/?next=%2Faccount%2Fsetup%2F")
+
+    @patch("app.views.api_get")
+    def test_account_setup_get_renders_centered_profile_step(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "home_type": "HOUSE",
+                "housing_status": "OWN",
+                "has_kids": False,
+                "has_dogs": True,
+                "has_cats": False,
+                "work_schedule": "REMOTE",
+                "activity_level": "MED",
+                "experience_level": "SOME",
+                "home_postal_code": "98101",
+                "preferences": {},
+            },
+        }
+
+        response = self.client.get("/account/setup/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Finish your account")
+        self.assertContains(response, "A few details to shape better matches.")
+        self.assertContains(response, "Hi Amy.")
+        self.assertContains(response, "Children in the home")
+        self.assertNotContains(response, 'aria-label="Primary"')
+        mock_api_get.assert_called_once_with("/api/v1/profile", request=ANY)
+
+    @patch("app.views.api_put")
+    @patch("app.views.api_get")
+    def test_account_setup_post_saves_profile_and_redirects_to_app(self, mock_api_get, mock_api_put):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "home_type": "OTHER",
+                "housing_status": "OTHER",
+                "has_kids": False,
+                "has_dogs": False,
+                "has_cats": False,
+                "work_schedule": "OTHER",
+                "activity_level": "MED",
+                "experience_level": "SOME",
+                "home_postal_code": "",
+                "preferences": {"preferred_species": ["DOG"]},
+            },
+        }
+
+        response = self.client.post(
+            "/account/setup/",
+            {
+                "home_type": "HOUSE",
+                "housing_status": "RENT",
+                "has_kids": "on",
+                "has_dogs": "on",
+                "home_postal_code": "97209",
+                "work_schedule": "HYBRID",
+                "activity_level": "HIGH",
+                "experience_level": "EXPERIENCED",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/app/?msg=account_setup_saved")
+        mock_api_put.assert_called_once_with(
+            "/api/v1/profile",
+            {
+                "home_type": "HOUSE",
+                "housing_status": "RENT",
+                "has_kids": True,
+                "has_dogs": True,
+                "has_cats": False,
+                "work_schedule": "HYBRID",
+                "activity_level": "HIGH",
+                "experience_level": "EXPERIENCED",
+                "home_postal_code": "97209",
+                "preferences": {"preferred_species": ["DOG"]},
+            },
+            request=ANY,
+        )
 
     @patch("app.views.api_get")
     def test_app_home_redirects_to_login_when_backend_auth_expires(self, mock_api_get):
@@ -454,9 +569,11 @@ class ProfileViewTests(TestCase):
             "/api/v1/profile",
             {
                 "home_type": "HOUSE",
+                "housing_status": "OTHER",
                 "has_kids": True,
                 "has_dogs": False,
                 "has_cats": False,
+                "work_schedule": "OTHER",
                 "activity_level": "HIGH",
                 "experience_level": "EXPERIENCED",
                 "home_postal_code": "97209",

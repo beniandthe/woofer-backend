@@ -32,8 +32,10 @@ class ProfileEndpointTests(TestCase):
 
         # Default-based optional fields 
         self.assertEqual(data["home_type"], "OTHER")
+        self.assertEqual(data["housing_status"], "OTHER")
         self.assertEqual(data["activity_level"], "MED")
         self.assertEqual(data["experience_level"], "SOME")
+        self.assertEqual(data["work_schedule"], "OTHER")
 
         self.assertFalse(data["has_kids"])
         self.assertFalse(data["has_dogs"])
@@ -44,7 +46,13 @@ class ProfileEndpointTests(TestCase):
     def test_profile_put_partial_update_updates_only_provided_fields(self):
         self.client.get("/api/v1/profile")
 
-        body = {"home_type": "APARTMENT", "has_cats": True, "preferences": {"max_distance_miles": 25}}
+        body = {
+            "home_type": "APARTMENT",
+            "housing_status": "RENT",
+            "has_cats": True,
+            "work_schedule": "HYBRID",
+            "preferences": {"max_distance_miles": 25},
+        }
         resp = self.client.put("/api/v1/profile", body, format="json")
         self.assertEqual(resp.status_code, 200)
 
@@ -53,7 +61,9 @@ class ProfileEndpointTests(TestCase):
 
         data = payload["data"]
         self.assertEqual(data["home_type"], "APARTMENT")
+        self.assertEqual(data["housing_status"], "RENT")
         self.assertTrue(data["has_cats"])
+        self.assertEqual(data["work_schedule"], "HYBRID")
         self.assertEqual(data["preferences"]["max_distance_miles"], 25)
 
         # Unspecified fields should remain defaults

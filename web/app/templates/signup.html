@@ -3,13 +3,9 @@
 {% block title %}Woofer - Create account{% endblock %}
 
 {% block content %}
-<section class="auth-shell">
+<section class="auth-shell auth-shell--centered">
     <div class="auth-shell__intro">
-        <p class="eyebrow">Get started</p>
-        <h1 class="page-title">Create your Woofer account.</h1>
-        <p class="page-subtitle">
-            Save the pets that click, build a better match profile, and keep every application thread in one place.
-        </p>
+        <h1 class="page-title auth-shell__title">Create your account</h1>
     </div>
 
     <form method="post" class="auth-form">
@@ -22,7 +18,12 @@
 
         <label class="field">
             <span>First name</span>
-            <input type="text" name="first_name" value="{{ first_name }}" autocomplete="given-name" />
+            <input type="text" name="first_name" value="{{ first_name }}" autocomplete="given-name" required />
+        </label>
+
+        <label class="field">
+            <span>Last name</span>
+            <input type="text" name="last_name" value="{{ last_name }}" autocomplete="family-name" required />
         </label>
 
         <label class="field">
@@ -37,8 +38,9 @@
 
         <div class="auth-form__actions">
             <button type="submit">Create account</button>
-            <a class="button secondary" href="/login/">Sign in</a>
         </div>
     </form>
+
+    <p class="auth-shell__linkline"><a href="/login/">Sign in</a></p>
 </section>
 {% endblock %}

@@ -312,6 +312,175 @@ img {
     padding: 18px 0 8px;
 }
 
+.landing-body {
+    background: #ffffff;
+}
+
+.landing-shell {
+    display: grid;
+    gap: 22px;
+}
+
+.landing-intro {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: none;
+    place-items: center;
+    background: rgba(255, 255, 255, 0.98);
+    opacity: 1;
+    transition: opacity 480ms ease, visibility 480ms ease;
+}
+
+.landing-intro__stage {
+    display: inline-flex;
+    align-items: center;
+    gap: 22px;
+    transform: translateY(0);
+    animation: landingIntroFloat 2100ms ease-in-out both;
+}
+
+.landing-intro__logo {
+    width: min(520px, calc(100vw - 72px));
+    height: auto;
+    display: block;
+    filter: drop-shadow(0 16px 36px rgba(30, 65, 108, 0.08));
+}
+
+.landing-intro__bark {
+    position: relative;
+    width: 58px;
+    height: 64px;
+    flex: 0 0 auto;
+}
+
+.landing-intro__bark span {
+    position: absolute;
+    display: block;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--accent-deep);
+    opacity: 0;
+    width: var(--length);
+    left: var(--x);
+    top: var(--y);
+    transform-origin: center;
+    animation-duration: 1220ms;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+.landing-intro__bark--left span {
+    animation-name: landingBarkPulseLeft;
+}
+
+.landing-intro__bark--right span {
+    animation-name: landingBarkPulseRight;
+}
+
+.landing-intro__bark--left span:nth-child(1) {
+    --length: 14px;
+    --x: 34px;
+    --y: 6px;
+    --angle: -48deg;
+    animation-delay: 60ms;
+}
+
+.landing-intro__bark--left span:nth-child(2) {
+    --length: 20px;
+    --x: 18px;
+    --y: 16px;
+    --angle: -26deg;
+    animation-delay: 150ms;
+}
+
+.landing-intro__bark--left span:nth-child(3) {
+    --length: 24px;
+    --x: 8px;
+    --y: 28px;
+    --angle: 0deg;
+    animation-delay: 500ms;
+}
+
+.landing-intro__bark--left span:nth-child(4) {
+    --length: 20px;
+    --x: 16px;
+    --y: 40px;
+    --angle: 24deg;
+    animation-delay: 610ms;
+}
+
+.landing-intro__bark--left span:nth-child(5) {
+    --length: 14px;
+    --x: 30px;
+    --y: 50px;
+    --angle: 46deg;
+    animation-delay: 730ms;
+}
+
+.landing-intro__bark--right span:nth-child(1) {
+    --length: 14px;
+    --x: 10px;
+    --y: 6px;
+    --angle: 48deg;
+    animation-delay: 60ms;
+}
+
+.landing-intro__bark--right span:nth-child(2) {
+    --length: 20px;
+    --x: 20px;
+    --y: 16px;
+    --angle: 26deg;
+    animation-delay: 150ms;
+}
+
+.landing-intro__bark--right span:nth-child(3) {
+    --length: 24px;
+    --x: 26px;
+    --y: 28px;
+    --angle: 0deg;
+    animation-delay: 500ms;
+}
+
+.landing-intro__bark--right span:nth-child(4) {
+    --length: 20px;
+    --x: 22px;
+    --y: 40px;
+    --angle: -24deg;
+    animation-delay: 610ms;
+}
+
+.landing-intro__bark--right span:nth-child(5) {
+    --length: 14px;
+    --x: 12px;
+    --y: 50px;
+    --angle: -46deg;
+    animation-delay: 730ms;
+}
+
+body.landing-intro-enabled .landing-intro {
+    display: grid;
+}
+
+body.landing-intro-enabled .landing-shell {
+    opacity: 0;
+    transform: translateY(24px);
+    pointer-events: none;
+}
+
+body.landing-intro-done .landing-shell {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    transition: opacity 420ms ease, transform 420ms ease;
+}
+
+body.landing-intro-done .landing-intro {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
 .landing-hero__copy,
 .landing-hero__notes,
 .auth-shell,
@@ -326,6 +495,7 @@ img {
     gap: 10px;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: center;
 }
 
 .landing-note {
@@ -340,15 +510,136 @@ img {
     border-bottom: 0;
 }
 
+@keyframes landingIntroFloat {
+    0% {
+        opacity: 0;
+        transform: translateY(24px) scale(0.985);
+    }
+    18% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    72% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(-6px) scale(1);
+    }
+}
+
+@keyframes landingBarkPulseLeft {
+    0%,
+    7.99% {
+        opacity: 0;
+        transform: rotate(var(--angle)) translateX(0) scaleX(0.84);
+    }
+    8%,
+    17.99% {
+        opacity: 1;
+        transform: rotate(var(--angle)) translateX(-6px) scaleX(1.12);
+    }
+    18%,
+    100% {
+        opacity: 0;
+        transform: rotate(var(--angle)) translateX(-10px) scaleX(0.92);
+    }
+}
+
+@keyframes landingBarkPulseRight {
+    0%,
+    7.99% {
+        opacity: 0;
+        transform: rotate(var(--angle)) translateX(0) scaleX(0.84);
+    }
+    8%,
+    17.99% {
+        opacity: 1;
+        transform: rotate(var(--angle)) translateX(6px) scaleX(1.12);
+    }
+    18%,
+    100% {
+        opacity: 0;
+        transform: rotate(var(--angle)) translateX(10px) scaleX(0.92);
+    }
+}
+
 .auth-shell {
     max-width: 620px;
     padding: 12px 0 8px;
+}
+
+.auth-shell--wide {
+    max-width: 760px;
+}
+
+.auth-shell--entry {
+    max-width: 560px;
+    padding-top: 8px;
+}
+
+.auth-shell--centered {
+    min-height: calc(100svh - 220px);
+    align-content: center;
+    margin: 0 auto;
+}
+
+.auth-shell__title {
+    text-align: center;
+}
+
+.auth-shell__subtitle {
+    margin: 0 auto;
+    text-align: center;
+    max-width: 46ch;
+}
+
+.auth-shell__linkline {
+    margin: 0;
+    text-align: center;
+    color: var(--muted);
+}
+
+.auth-shell__linkline a {
+    text-decoration: none;
 }
 
 .auth-form {
     display: grid;
     gap: 14px;
     padding-top: 8px;
+}
+
+.account-setup__form {
+    display: grid;
+    gap: 18px;
+    padding-top: 8px;
+}
+
+.account-setup__checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+}
+
+.account-setup__group {
+    display: grid;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+
+.account-setup__group:first-of-type {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.choice-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
 }
 
 .feed-grid {
@@ -919,6 +1210,11 @@ button.secondary:hover,
     line-height: 1.2;
 }
 
+.section-title--compact {
+    font-size: 1.02rem;
+    letter-spacing: -0.01em;
+}
+
 .section-copy {
     margin: 6px 0 0 0;
     color: var(--muted);
@@ -1040,6 +1336,15 @@ label {
     display: inline-flex;
     align-items: center;
     gap: 10px;
+}
+
+.checkbox-row--quiet {
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.84);
+    color: var(--muted);
+    font-size: 0.9rem;
 }
 
 textarea {

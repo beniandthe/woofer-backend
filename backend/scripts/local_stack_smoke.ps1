@@ -114,6 +114,20 @@ if (
 ) {
     throw "Web landing did not render the expected public entry sections"
 }
+$signupPage = Get-UrlResponse -Url "$WebBaseUrl/signup/"
+if ($signupPage.status -ne 200) {
+    throw "Web signup returned HTTP $($signupPage.status)"
+}
+if (
+    $signupPage.body -notmatch "Create your account" `
+    -or $signupPage.body -notmatch "Last name"
+) {
+    throw "Web signup did not render the expected account-creation fields"
+}
+$accountSetupStatus = Get-HttpStatus -Url "$WebBaseUrl/account/setup/"
+if ($accountSetupStatus -ne 302) {
+    throw "Web account setup gate returned HTTP $accountSetupStatus instead of redirecting to login"
+}
 $appHome = Get-UrlResponse -Url "$WebBaseUrl/app/"
 if ($appHome.status -ne 200) {
     throw "Web app home returned HTTP $($appHome.status)"
@@ -201,6 +215,7 @@ Write-Host "Local stack smoke passed."
 Write-Host "Backend: $BackendBaseUrl/api/health"
 Write-Host "Smoke user: $DevUser"
 Write-Host "Web landing: $WebBaseUrl/"
+Write-Host "Web signup: $WebBaseUrl/signup/"
 Write-Host "Web app home: $WebBaseUrl/app/"
 Write-Host "Web app home (newest): $WebBaseUrl/app/?mode=newest"
 Write-Host "Web profile: $WebBaseUrl/profile/"

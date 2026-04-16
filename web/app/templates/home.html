@@ -10,6 +10,8 @@
     <div class="notice"><strong>Already liked.</strong> This pet is already in your likes.</div>
     {% elif request.GET.msg == "removed" %}
     <div class="notice"><strong>Removed from likes.</strong> You can always like this pet again later.</div>
+    {% elif request.GET.msg == "account_setup_saved" %}
+    <div class="notice"><strong>Your feed is ready.</strong> Woofer is now using your home details to shape stronger matches from the start.</div>
     {% endif %}
 
     {% if home_dashboard.new_matches %}

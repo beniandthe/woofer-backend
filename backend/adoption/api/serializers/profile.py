@@ -11,9 +11,11 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
         fields = [
             "user_id",
             "home_type",
+            "housing_status",
             "has_kids",
             "has_dogs",
             "has_cats",
+            "work_schedule",
             "activity_level",
             "experience_level",
             "preferences",

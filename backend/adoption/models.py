@@ -503,6 +503,11 @@ class AdopterProfile(models.Model):
         HOUSE = "HOUSE"
         OTHER = "OTHER"
 
+    class HousingStatus(models.TextChoices):
+        OWN = "OWN"
+        RENT = "RENT"
+        OTHER = "OTHER"
+
     class ActivityLevel(models.TextChoices):
         LOW = "LOW"
         MED = "MED"
@@ -512,6 +517,14 @@ class AdopterProfile(models.Model):
         NEW = "NEW"
         SOME = "SOME"
         EXPERIENCED = "EXPERIENCED"
+
+    class WorkSchedule(models.TextChoices):
+        REMOTE = "REMOTE"
+        HYBRID = "HYBRID"
+        ONSITE = "ONSITE"
+        FLEXIBLE = "FLEXIBLE"
+        SHIFT = "SHIFT"
+        OTHER = "OTHER"
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -524,10 +537,20 @@ class AdopterProfile(models.Model):
         choices=HomeType.choices,
         default=HomeType.OTHER,
     )
+    housing_status = models.CharField(
+        max_length=20,
+        choices=HousingStatus.choices,
+        default=HousingStatus.OTHER,
+    )
     has_kids = models.BooleanField(default=False)
     has_dogs = models.BooleanField(default=False)
     has_cats = models.BooleanField(default=False)
     home_postal_code = models.CharField(max_length=20, blank=True, default="")
+    work_schedule = models.CharField(
+        max_length=20,
+        choices=WorkSchedule.choices,
+        default=WorkSchedule.OTHER,
+    )
     activity_level = models.CharField(
         max_length=10,
         choices=ActivityLevel.choices,

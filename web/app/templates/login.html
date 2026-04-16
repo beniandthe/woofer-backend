@@ -3,13 +3,9 @@
 {% block title %}Woofer - Sign in{% endblock %}
 
 {% block content %}
-<section class="auth-shell">
+<section class="auth-shell auth-shell--centered">
     <div class="auth-shell__intro">
-        <p class="eyebrow">Welcome back</p>
-        <h1 class="page-title">Sign in to keep your Woofer progress close.</h1>
-        <p class="page-subtitle">
-            Pick up your feed, likes, and applications right where you left them.
-        </p>
+        <h1 class="page-title auth-shell__title">Sign in to Woofer</h1>
     </div>
 
     <form method="post" class="auth-form">
@@ -32,8 +28,9 @@
 
         <div class="auth-form__actions">
             <button type="submit">Sign in</button>
-            <a class="button secondary" href="/signup/">Create account</a>
         </div>
     </form>
+
+    <p class="auth-shell__linkline"><a href="/signup/">Create account</a></p>
 </section>
 {% endblock %}

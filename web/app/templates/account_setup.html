@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Finish your account{% endblock %}
+
+{% block content %}
+<section class="auth-shell auth-shell--centered auth-shell--wide">
+    <div class="auth-shell__intro">
+        <p class="eyebrow">Finish your account</p>
+        <h1 class="page-title auth-shell__title">A few details to shape better matches.</h1>
+        <p class="page-subtitle auth-shell__subtitle">
+            {% if account.first_name %}Hi {{ account.first_name }}.{% else %}Hi there.{% endif %}
+            This is the first layer of your adopter profile. We’ll use it for matching now and to make rescue handoffs smoother later.
+        </p>
+    </div>
+
+    <form method="post" class="account-setup__form">
+        {% csrf_token %}
+
+        {% if error_message %}
+        <div class="notice notice--error">{{ error_message }}</div>
+        {% endif %}
+
+        <div class="field-grid">
+            <label>
+                <span>Home type</span>
+                <select name="home_type">
+                    <option value="APARTMENT" {% if profile.home_type == "APARTMENT" %}selected{% endif %}>Apartment</option>
+                    <option value="HOUSE" {% if profile.home_type == "HOUSE" %}selected{% endif %}>House</option>
+                    <option value="OTHER" {% if profile.home_type == "OTHER" %}selected{% endif %}>Other</option>
+                </select>
+            </label>
+
+            <label>
+                <span>Housing status</span>
+                <select name="housing_status">
+                    {% for option in housing_status_options %}
+                    <option value="{{ option.value }}" {% if profile.housing_status == option.value %}selected{% endif %}>{{ option.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+
+            <label>
+                <span>ZIP code</span>
+                <input type="text" name="home_postal_code" value="{{ profile.home_postal_code|default:'' }}" autocomplete="postal-code" />
+            </label>
+
+            <label>
+                <span>Work schedule</span>
+                <select name="work_schedule">
+                    {% for option in work_schedule_options %}
+                    <option value="{{ option.value }}" {% if profile.work_schedule == option.value %}selected{% endif %}>{{ option.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+
+            <label>
+                <span>Activity level</span>
+                <select name="activity_level">
+                    <option value="LOW" {% if profile.activity_level == "LOW" %}selected{% endif %}>Low</option>
+                    <option value="MED" {% if profile.activity_level == "MED" %}selected{% endif %}>Medium</option>
+                    <option value="HIGH" {% if profile.activity_level == "HIGH" %}selected{% endif %}>High</option>
+                </select>
+            </label>
+
+            <label>
+                <span>Pet experience</span>
+                <select name="experience_level">
+                    <option value="NEW" {% if profile.experience_level == "NEW" %}selected{% endif %}>New</option>
+                    <option value="SOME" {% if profile.experience_level == "SOME" %}selected{% endif %}>Some</option>
+                    <option value="EXPERIENCED" {% if profile.experience_level == "EXPERIENCED" %}selected{% endif %}>Experienced</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="account-setup__checks">
+            <label class="checkbox-row checkbox-row--quiet">
+                <input type="checkbox" name="has_kids" {% if profile.has_kids %}checked{% endif %} />
+                <span>Children in the home</span>
+            </label>
+            <label class="checkbox-row checkbox-row--quiet">
+                <input type="checkbox" name="has_dogs" {% if profile.has_dogs %}checked{% endif %} />
+                <span>Dogs in the home</span>
+            </label>
+            <label class="checkbox-row checkbox-row--quiet">
+                <input type="checkbox" name="has_cats" {% if profile.has_cats %}checked{% endif %} />
+                <span>Cats in the home</span>
+            </label>
+        </div>
+
+        <div class="auth-form__actions">
+            <button type="submit">Continue to Woofer</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

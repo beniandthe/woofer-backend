@@ -14,6 +14,7 @@ class AuthViewTests(TestCase):
             "/api/v1/auth/signup",
             {
                 "first_name": "Amy",
+                "last_name": "Rivera",
                 "email": "amy@example.com",
                 "password": "secretpass123",
             },
@@ -24,10 +25,33 @@ class AuthViewTests(TestCase):
         payload = json.loads(response.content.decode("utf-8"))
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["data"]["user"]["email"], "amy@example.com")
+        self.assertEqual(payload["data"]["user"]["first_name"], "Amy")
+        self.assertEqual(payload["data"]["user"]["last_name"], "Rivera")
         self.assertTrue(User.objects.filter(email="amy@example.com").exists())
 
         me_response = client.get("/api/v1/me")
         self.assertEqual(me_response.status_code, 200)
+        me_payload = json.loads(me_response.content.decode("utf-8"))
+        self.assertEqual(me_payload["data"]["first_name"], "Amy")
+        self.assertEqual(me_payload["data"]["last_name"], "Rivera")
+
+    def test_signup_requires_last_name(self):
+        client = APIClient()
+
+        response = client.post(
+            "/api/v1/auth/signup",
+            {
+                "first_name": "Amy",
+                "email": "amy@example.com",
+                "password": "secretpass123",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        payload = json.loads(response.content.decode("utf-8"))
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["error"]["code"], "BAD_REQUEST")
 
     def test_login_authenticates_existing_user(self):
         User.objects.create_user(
@@ -35,6 +59,7 @@ class AuthViewTests(TestCase):
             email="alex@example.com",
             password="secretpass123",
             first_name="Alex",
+            last_name="Morgan",
         )
         client = APIClient()
 
@@ -51,6 +76,7 @@ class AuthViewTests(TestCase):
         payload = json.loads(response.content.decode("utf-8"))
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["data"]["user"]["email"], "alex@example.com")
+        self.assertEqual(payload["data"]["user"]["last_name"], "Morgan")
 
         me_response = client.get("/api/v1/me")
         self.assertEqual(me_response.status_code, 200)

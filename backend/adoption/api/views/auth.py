@@ -31,12 +31,14 @@ class AuthSignupView(APIView):
 
         email = serializer.validated_data["email"]
         password = serializer.validated_data["password"]
-        first_name = serializer.validated_data.get("first_name", "").strip()
+        first_name = serializer.validated_data["first_name"]
+        last_name = serializer.validated_data["last_name"]
 
         user = User.objects.create_user(
             username=email,
             email=email,
             first_name=first_name,
+            last_name=last_name,
             password=password,
         )
 

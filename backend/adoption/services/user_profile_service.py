@@ -3,9 +3,12 @@ from adoption.models import AdopterProfile
 class UserProfileService:
     ALLOWED_FIELDS = {
         "home_type",
+        "housing_status",
         "has_kids",
         "has_dogs",
         "has_cats",
+        "home_postal_code",
+        "work_schedule",
         "activity_level",
         "experience_level",
         "preferences",

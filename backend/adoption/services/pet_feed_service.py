@@ -164,10 +164,7 @@ class PetFeedService:
                 stats.cursor_ms = (perf_counter() - started) * 1000.0
 
         started = perf_counter()
-        if mode == FEED_MODE_BEST_MATCH:
-            page = PetFeedService._select_page_with_diversity(ranked, lim)
-        else:
-            page = ranked[:lim]
+        page = ranked[:lim]
         pets = [rp.pet for rp in page]
         if stats is not None:
             stats.page_selection_ms = (perf_counter() - started) * 1000.0
@@ -242,9 +239,9 @@ class PetFeedService:
     @staticmethod
     def _apply_diversity_slotting(ranked):
         """
-        Deterministically mix boosted and non-boosted pets.
-        Keeps ordering stable within each group.
-        Guarantees termination.
+        Deterministically mix boosted and non-boosted pets into one stable stream.
+        The resulting order becomes the canonical best-match pagination order,
+        so cursor pagination can safely treat each page as a simple prefix.
         """
         boosted = []
         normal = []
@@ -258,22 +255,16 @@ class PetFeedService:
         if not boosted or not normal:
             return ranked
 
-        total = len(ranked)
-
-        # target boosted count within the first total items
-        target_boosted = int(total * DIVERSITY_TARGET_BOOSTED_RATIO)
-        target_boosted = max(1, min(target_boosted, len(boosted)))
-
         mixed = []
         b_i = 0
         n_i = 0
         boosted_used = 0
 
-        # Hard guarantee: at most 'total' appends
+        total = len(ranked)
         while len(mixed) < total:
-            # Prefer boosted until we hit the target, BUT if normal is exhausted,
-            # we must keep consuming boosted so we terminate
-            if b_i < len(boosted) and (boosted_used < target_boosted or n_i >= len(normal)):
+            target_boosted_so_far = max(1, round((len(mixed) + 1) * DIVERSITY_TARGET_BOOSTED_RATIO))
+
+            if b_i < len(boosted) and (boosted_used < target_boosted_so_far or n_i >= len(normal)):
                 mixed.append(boosted[b_i])
                 b_i += 1
                 boosted_used += 1
@@ -284,16 +275,21 @@ class PetFeedService:
                 n_i += 1
                 continue
 
-            # If we get here, normal is exhausted, consume remaining boosted
             if b_i < len(boosted):
                 mixed.append(boosted[b_i])
                 b_i += 1
                 continue
 
-            # Nothing left 
             break
 
-        return mixed
+        return [
+            RankedPet(
+                pet=rp.pet,
+                score=float(total - index),
+                reasons=rp.reasons,
+            )
+            for index, rp in enumerate(mixed)
+        ]
 
     @staticmethod
     def _apply_profile_filters(qs, profile: AdopterProfile, home_center=None):

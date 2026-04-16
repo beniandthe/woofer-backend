@@ -6,9 +6,22 @@ User = get_user_model()
 
 
 class AuthSignupRequestSerializer(serializers.Serializer):
-    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    first_name = serializers.CharField(max_length=150)
+    last_name = serializers.CharField(max_length=150)
     email = serializers.EmailField()
     password = serializers.CharField(min_length=8, trim_whitespace=False, write_only=True)
+
+    def validate_first_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("First name is required.")
+        return cleaned
+
+    def validate_last_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Last name is required.")
+        return cleaned
 
     def validate_email(self, value):
         normalized = value.strip().lower()

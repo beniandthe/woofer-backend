@@ -5,6 +5,7 @@ urlpatterns = [
     path("", views.landing, name="landing"),
     path("login/", views.login_view, name="login"),
     path("signup/", views.signup_view, name="signup"),
+    path("account/setup/", views.account_setup, name="account_setup"),
     path("logout/", views.logout_view, name="logout"),
     path("app/", views.home, name="home"),
     path("app/feed/page/", views.home_feed_page, name="home_feed_page"),

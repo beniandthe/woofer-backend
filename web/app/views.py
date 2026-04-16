@@ -76,6 +76,21 @@ LISTING_REVIEW_KIND_OPTIONS = [
     {"value": "ADOPTABLE_PET", "label": "Adoptable pet"},
 ]
 
+HOUSING_STATUS_OPTIONS = [
+    {"value": "OWN", "label": "I own my home"},
+    {"value": "RENT", "label": "I rent"},
+    {"value": "OTHER", "label": "Something else"},
+]
+
+WORK_SCHEDULE_OPTIONS = [
+    {"value": "REMOTE", "label": "Remote"},
+    {"value": "HYBRID", "label": "Hybrid"},
+    {"value": "ONSITE", "label": "Mostly onsite"},
+    {"value": "FLEXIBLE", "label": "Flexible"},
+    {"value": "SHIFT", "label": "Shift work"},
+    {"value": "OTHER", "label": "Something else"},
+]
+
 HOME_FEED_PAGE_SIZE = 3
 
 ENRICHMENT_REVIEW_ASSET_OPTIONS = [
@@ -166,9 +181,11 @@ def _selected_labels(options, selected_values):
 def _profile_payload(profile, *, preferences=None):
     return {
         "home_type": profile.get("home_type") or "OTHER",
+        "housing_status": profile.get("housing_status") or "OTHER",
         "has_kids": bool(profile.get("has_kids")),
         "has_dogs": bool(profile.get("has_dogs")),
         "has_cats": bool(profile.get("has_cats")),
+        "work_schedule": profile.get("work_schedule") or "OTHER",
         "activity_level": profile.get("activity_level") or "MED",
         "experience_level": profile.get("experience_level") or "SOME",
         "home_postal_code": (profile.get("home_postal_code") or "").strip(),
@@ -208,6 +225,38 @@ def _build_match_profile(profile):
         "home_postal_code": home_postal_code,
         "open_to_foster": bool(preferences.get("open_to_foster")),
     }
+
+
+def _merge_match_preferences(existing_preferences, request):
+    preferences = dict(existing_preferences or {})
+
+    preferred_species = request.POST.getlist("preferred_species")
+    preferred_sizes = request.POST.getlist("preferred_sizes")
+    preferred_age_groups = request.POST.getlist("preferred_age_groups")
+    max_distance_raw = (request.POST.get("max_distance_miles") or "").strip()
+
+    if preferred_species:
+        preferences["preferred_species"] = preferred_species
+    else:
+        preferences.pop("preferred_species", None)
+
+    if preferred_sizes:
+        preferences["preferred_sizes"] = preferred_sizes
+    else:
+        preferences.pop("preferred_sizes", None)
+
+    if preferred_age_groups:
+        preferences["preferred_age_groups"] = preferred_age_groups
+    else:
+        preferences.pop("preferred_age_groups", None)
+
+    if max_distance_raw:
+        preferences["max_distance_miles"] = max_distance_raw
+    else:
+        preferences.pop("max_distance_miles", None)
+
+    preferences["open_to_foster"] = request.POST.get("open_to_foster") == "on"
+    return preferences
 
 
 def _normalize_feed_mode(requested_mode):
@@ -383,6 +432,7 @@ def landing(request):
         "landing.html",
         {
             "can_open_app": backend_access_available(request),
+            "next_target": "/app/",
         },
     )
 
@@ -427,21 +477,23 @@ def signup_view(request):
 
     if request.method == "POST":
         first_name = (request.POST.get("first_name") or "").strip()
+        last_name = (request.POST.get("last_name") or "").strip()
         email = (request.POST.get("email") or "").strip()
         password = request.POST.get("password") or ""
 
         try:
-            api_signup(request, first_name=first_name, email=email, password=password)
-            return redirect(_redirect_target(request, "/app/"))
+            api_signup(request, first_name=first_name, last_name=last_name, email=email, password=password)
+            return redirect("/account/setup/")
         except WooferAPIError as error:
             return render(
                 request,
                 "signup.html",
                 {
                     "first_name": first_name,
+                    "last_name": last_name,
                     "email": email,
                     "error_message": _auth_form_error(error),
-                    "next_target": _redirect_target(request, "/app/"),
+                    "next_target": _redirect_target(request, "/account/setup/"),
                 },
                 status=400 if error.status_code < 500 else 502,
             )
@@ -451,9 +503,10 @@ def signup_view(request):
         "signup.html",
         {
             "first_name": "",
+            "last_name": "",
             "email": "",
             "error_message": None,
-            "next_target": _redirect_target(request, "/app/"),
+            "next_target": _redirect_target(request, "/account/setup/"),
         },
     )
 
@@ -467,6 +520,67 @@ def logout_view(request):
         return redirect("/?msg=signed_out")
 
     return redirect("/")
+
+
+def account_setup(request):
+    if not has_backend_session(request):
+        return redirect(_login_redirect_path(request))
+
+    try:
+        profile_result = api_get("/api/v1/profile", request=request)
+        profile_data = profile_result.get("data", {}) or {}
+        account = get_backend_account(request) or {}
+
+        if request.method == "POST":
+            payload = _profile_payload(
+                {
+                    **profile_data,
+                    "home_type": request.POST.get("home_type") or "OTHER",
+                    "housing_status": request.POST.get("housing_status") or "OTHER",
+                    "has_kids": request.POST.get("has_kids") == "on",
+                    "has_dogs": request.POST.get("has_dogs") == "on",
+                    "has_cats": request.POST.get("has_cats") == "on",
+                    "home_postal_code": (request.POST.get("home_postal_code") or "").strip(),
+                    "work_schedule": request.POST.get("work_schedule") or "OTHER",
+                    "activity_level": request.POST.get("activity_level") or "MED",
+                    "experience_level": request.POST.get("experience_level") or "SOME",
+                },
+                preferences=profile_data.get("preferences", {}) or {},
+            )
+
+            try:
+                api_put("/api/v1/profile", payload, request=request)
+                return redirect("/app/?msg=account_setup_saved")
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
+
+                return render(
+                    request,
+                    "account_setup.html",
+                    {
+                        "account": account,
+                        "profile": payload,
+                        "housing_status_options": HOUSING_STATUS_OPTIONS,
+                        "work_schedule_options": WORK_SCHEDULE_OPTIONS,
+                        "error_message": _auth_form_error(error),
+                    },
+                    status=400,
+                )
+
+        return render(
+            request,
+            "account_setup.html",
+            {
+                "account": account,
+                "profile": profile_data,
+                "housing_status_options": HOUSING_STATUS_OPTIONS,
+                "work_schedule_options": WORK_SCHEDULE_OPTIONS,
+                "error_message": None,
+            },
+        )
+    except WooferAPIError as error:
+        return _render_api_error(request, error)
 
 
 def home(request):
@@ -659,36 +773,7 @@ def profile(request):
         if request.method == "POST":
             current_profile_result = api_get("/api/v1/profile", request=request)
             current_profile = current_profile_result.get("data", {}) or {}
-            existing_preferences = current_profile.get("preferences", {}) or {}
-
-            preferences = dict(existing_preferences)
-
-            preferred_species = request.POST.getlist("preferred_species")
-            preferred_sizes = request.POST.getlist("preferred_sizes")
-            preferred_age_groups = request.POST.getlist("preferred_age_groups")
-            max_distance_raw = request.POST.get("max_distance_miles", "").strip()
-
-            if preferred_species:
-                preferences["preferred_species"] = preferred_species
-            else:
-                preferences.pop("preferred_species", None)
-
-            if preferred_sizes:
-                preferences["preferred_sizes"] = preferred_sizes
-            else:
-                preferences.pop("preferred_sizes", None)
-
-            if preferred_age_groups:
-                preferences["preferred_age_groups"] = preferred_age_groups
-            else:
-                preferences.pop("preferred_age_groups", None)
-
-            if max_distance_raw:
-                preferences["max_distance_miles"] = max_distance_raw
-            else:
-                preferences.pop("max_distance_miles", None)
-
-            preferences["open_to_foster"] = request.POST.get("open_to_foster") == "on"
+            preferences = _merge_match_preferences(current_profile.get("preferences", {}) or {}, request)
 
             payload = _profile_payload(
                 {
