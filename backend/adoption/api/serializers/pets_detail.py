@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from adoption.models import Pet
 from adoption.services.application_process_service import ApplicationProcessService
+from adoption.services.pet_ai_enrichment_public_service import PetAIEnrichmentPublicService
 from adoption.services.pet_detail_presentation_service import PetDetailPresentationService
 from adoption.services.ranking_service import RankingService
 
@@ -12,6 +13,7 @@ class PetDetailSerializer(serializers.ModelSerializer):
     apply_hint = serializers.CharField(read_only=True)
     adoption = serializers.SerializerMethodField()
     display = serializers.SerializerMethodField()
+    ai_enrichment = serializers.SerializerMethodField()
 
     class Meta:
         model = Pet
@@ -30,6 +32,7 @@ class PetDetailSerializer(serializers.ModelSerializer):
             "photos",
             "raw_description",
             "ai_description",
+            "ai_enrichment",
             "temperament_tags",
             "special_needs_flags",
             "listed_at",
@@ -63,3 +66,6 @@ class PetDetailSerializer(serializers.ModelSerializer):
 
     def get_display(self, obj):
         return PetDetailPresentationService.build_for_pet(obj)
+
+    def get_ai_enrichment(self, obj):
+        return PetAIEnrichmentPublicService.build_for_pet(obj)

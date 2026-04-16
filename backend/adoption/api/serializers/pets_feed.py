@@ -2,6 +2,7 @@ from rest_framework import serializers
 from adoption.models import Pet
 from adoption.services.feed_card_presentation_service import FeedCardPresentationService
 from adoption.services.media_hygiene_service import MediaHygieneService
+from adoption.services.pet_ai_enrichment_public_service import PetAIEnrichmentPublicService
 from adoption.services.ranking_service import RankingService
 
 
@@ -15,6 +16,7 @@ class PetFeedItemSerializer(serializers.ModelSerializer):
     apply_url = serializers.CharField(read_only=True)
     apply_hint = serializers.CharField(read_only=True)
     display = serializers.SerializerMethodField()
+    ai_enrichment = serializers.SerializerMethodField()
     
     
     class Meta:
@@ -27,6 +29,7 @@ class PetFeedItemSerializer(serializers.ModelSerializer):
             "size",
             "photos",
             "ai_description",
+            "ai_enrichment",
             "display",
             "temperament_tags",
             "organization",
@@ -42,6 +45,9 @@ class PetFeedItemSerializer(serializers.ModelSerializer):
 
     def get_display(self, obj):
         return FeedCardPresentationService.build_for_pet(obj)
+
+    def get_ai_enrichment(self, obj):
+        return PetAIEnrichmentPublicService.build_for_pet(obj)
 
     
     def get_organization(self, obj):

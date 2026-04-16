@@ -1,11 +1,11 @@
 import json
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 from accounts.models import User
 from adoption.api.serializers.pets_detail import PetDetailSerializer
-from adoption.models import Organization, Pet
+from adoption.models import Organization, Pet, PetAIEnrichment
 from django.utils import timezone
 from adoption.models import RiskClassification
 import uuid
@@ -69,6 +69,7 @@ class PetDetailTests(TestCase):
         self.assertIn("why_shown", data)
         self.assertIn("LONG_STAY_BOOST", data["why_shown"])
         self.assertEqual(data["display"]["summary"], "Champion is a calm companion who loves quiet walks.")
+        self.assertIsNone(data["ai_enrichment"])
         self.assertEqual(data["display"]["breed_label"], "German Shepherd")
         self.assertEqual(data["display"]["description_paragraphs"], [])
         self.assertEqual(
@@ -106,7 +107,7 @@ class PetDetailTests(TestCase):
         self.assertEqual(resp.status_code, 404)
 
     def test_detail_serializer_uses_selected_related_data(self):
-        pet = Pet.objects.select_related("organization", "risk").get(pet_id=self.pet.pet_id)
+        pet = Pet.objects.select_related("organization", "risk", "ai_enrichment").get(pet_id=self.pet.pet_id)
 
         with CaptureQueriesContext(connection) as captured:
             data = PetDetailSerializer(pet).data
@@ -153,3 +154,30 @@ class PetDetailTests(TestCase):
         )
         self.assertEqual(data["display"]["description_paragraphs"], [])
         self.assertFalse(data["adoption"]["has_provider_process"])
+
+    @override_settings(WOOFER_AI_PUBLIC_READ_ENABLED=True)
+    def test_detail_exposes_approved_ai_enrichment_when_public_read_enabled(self):
+        PetAIEnrichment.objects.create(
+            pet=self.pet,
+            provider=PetAIEnrichment.Provider.OPENAI,
+            model_name="gpt-5.4-mini",
+            prompt_version="beta-17.2-v1",
+            source_hash="abc123",
+            generation_status=PetAIEnrichment.GenerationStatus.GENERATED,
+            review_status=PetAIEnrichment.ReviewStatus.APPROVED,
+            summary="Champion seems calm and steady from the rescue's notes.",
+            fit_signals=[{"label": "Quiet routine", "kind": "strength"}],
+            generated_at=timezone.now(),
+        )
+
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.get(f"/api/v1/pets/{self.pet.pet_id}")
+        self.assertEqual(resp.status_code, 200)
+
+        payload = json.loads(resp.content.decode("utf-8"))
+        self.assertEqual(
+            payload["data"]["ai_enrichment"]["fit_signals"],
+            [{"label": "Quiet routine", "kind": "strength"}],
+        )

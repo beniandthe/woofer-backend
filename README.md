@@ -97,16 +97,36 @@ cd web
 .\.venv\Scripts\Activate.ps1
 python manage.py runserver 8001
 
-### Alpha Sprint Workflow
-See `docs/process/alpha-sprint-workflow.md`.
+### Beta Sprint Workflow
+See `docs/process/beta-sprint-workflow.md`.
 
-At the end of each alpha sprint:
+Beta priorities:
+- AI enrichment for pet text and media understanding
+- canonical data and review integration
+- web-first brand and UX overhaul
+- publishing and deployment flow for the web app
+
+At the end of each beta sprint:
 - add focused backend tests for the feature
 - add focused web tests for the feature
+- add AI or enrichment evaluation checks when the sprint touches generated content
 - run the full backend suite
 - run backend and web `manage.py check`
 - run `.\backend\scripts\alpha_sprint_live_smoke.ps1 -KeepRunning`
 - open the local web app and do a real spot-check before branching forward
+
+Alpha process history remains documented in `docs/process/alpha-sprint-workflow.md`.
+
+### Local Stack Workflow
+Preferred local verification flow:
+
+1. `.\backend\scripts\start_local_stack.ps1`
+2. `.\backend\scripts\local_stack_smoke.ps1`
+3. review the running app in the browser
+4. `.\backend\scripts\stop_local_stack.ps1`
+
+Compatibility alias:
+- `.\backend\scripts\alpha_sprint_live_smoke.ps1` still works as a one-shot wrapper around the same flow
 
 ### Safe Dry Run (No DB Writes)
 cd backend

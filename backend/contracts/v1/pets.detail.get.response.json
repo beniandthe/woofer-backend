@@ -15,6 +15,7 @@
     "photos": ["https://example.com/photo1.jpg"],
     "raw_description": "Raw description",
     "ai_description": "AI description",
+    "ai_enrichment": null,
     "temperament_tags": ["GENTLE"],
     "special_needs_flags": [],
     "listed_at": "2026-01-28T00:00:00Z",

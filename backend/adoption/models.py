@@ -6,7 +6,7 @@ from django.utils import timezone
 
 class PetQuerySet(models.QuerySet):
     def with_card_context(self):
-        return self.select_related("organization", "risk")
+        return self.select_related("organization", "risk", "ai_enrichment")
 
     def publicly_visible(self):
         return self.filter(
@@ -16,7 +16,7 @@ class PetQuerySet(models.QuerySet):
 
     def with_feed_context(self):
         return (
-            self.select_related("organization", "risk").only(
+            self.select_related("organization", "risk", "ai_enrichment").only(
                 "pet_id",
                 "organization_id",
                 "name",
@@ -46,6 +46,12 @@ class PetQuerySet(models.QuerySet):
                 "risk__is_medical",
                 "risk__is_overlooked_breed_group",
                 "risk__recently_returned",
+                "ai_enrichment__pet_id",
+                "ai_enrichment__summary",
+                "ai_enrichment__fit_signals",
+                "ai_enrichment__generation_status",
+                "ai_enrichment__review_status",
+                "ai_enrichment__generated_at",
             )
         )
 
@@ -265,6 +271,64 @@ class Pet(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.species})"
+
+
+class PetAIEnrichment(models.Model):
+    class Provider(models.TextChoices):
+        OPENAI = "OPENAI"
+
+    class GenerationStatus(models.TextChoices):
+        PENDING = "PENDING"
+        GENERATED = "GENERATED"
+        FAILED = "FAILED"
+
+    class ReviewStatus(models.TextChoices):
+        PENDING = "PENDING"
+        APPROVED = "APPROVED"
+        REJECTED = "REJECTED"
+
+    pet = models.OneToOneField(
+        Pet,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="ai_enrichment",
+    )
+    provider = models.CharField(
+        max_length=16,
+        choices=Provider.choices,
+        default=Provider.OPENAI,
+    )
+    model_name = models.CharField(max_length=64, blank=True, default="")
+    prompt_version = models.CharField(max_length=32, blank=True, default="")
+    source_hash = models.CharField(max_length=64, blank=True, default="")
+    generation_status = models.CharField(
+        max_length=16,
+        choices=GenerationStatus.choices,
+        default=GenerationStatus.PENDING,
+    )
+    review_status = models.CharField(
+        max_length=16,
+        choices=ReviewStatus.choices,
+        default=ReviewStatus.PENDING,
+    )
+    summary = models.TextField(blank=True, default="")
+    fit_signals = models.JSONField(default=list, blank=True)
+    input_snapshot = models.JSONField(default=dict, blank=True)
+    output_payload = models.JSONField(default=dict, blank=True)
+    error_message = models.CharField(max_length=255, blank=True, default="")
+    generated_at = models.DateTimeField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["generation_status"]),
+            models.Index(fields=["review_status"]),
+            models.Index(fields=["generated_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.pet.name} AI enrichment"
 
 
 class ProviderPetListing(models.Model):
