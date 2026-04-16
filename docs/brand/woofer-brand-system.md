@@ -28,17 +28,19 @@ The visual idea:
 - calm product spacing with very little ornament
 
 ## Logo Direction
-The first logo direction is a clean lowercase wordmark with the two `o` letters replaced by pawprints.
+The current primary logo direction is a clean lowercase wordmark with two pawprints replacing the `oo`.
 
 ### Wordmark
 - name: `woofer`
 - tone: clean, friendly, modern, and confident
 - use a rounded sans-serif wordmark
-- replace both `o` letters with pawprints facing slightly different directions
-- keep the pawprints simple and readable, not mascot-like
+- replace the `oo` with one larger navy paw followed by one smaller teal paw
+- keep the larger paw visually dominant so the logo anchors on the dark navy form first
+- keep the smaller teal paw tucked in close to preserve readability and motion in the wordmark
+- do not add a tagline to the primary header logo lockup
 
 ### Companion Mark
-- the standalone mark can remain a single teal pawprint pulled from the wordmark system
+- the standalone mark should remain the larger navy pawprint pulled from the wordmark system
 
 The mark should work as:
 - favicon

@@ -80,7 +80,7 @@ class PetsCompareTests(TestCase):
         )
         self.assertEqual(
             payload["data"]["items"][1]["display"]["summary"],
-            "Maple keeps a steady pace and settles quickly in calm routines.",
+            "Still waiting for the right home. Maple keeps a steady pace and settles quickly in calm routines.",
         )
 
     def test_compare_requires_at_least_two_ids(self):

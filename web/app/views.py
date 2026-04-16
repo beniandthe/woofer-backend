@@ -1,48 +1,23 @@
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.template.loader import render_to_string
 
-from .api_client import WooferAPIError, api_delete, api_get, api_post, api_put
-
-
-WHY_SHOWN_COPY = {
-    "LONG_STAY_BOOST": {
-        "label": "Waiting longer",
-        "blurb": "This pet has been listed for longer than most and deserves extra visibility.",
-    },
-    "SENIOR_BOOST": {
-        "label": "Senior",
-        "blurb": "Senior pets are often overlooked, so we help them get seen.",
-    },
-    "MEDICAL_BOOST": {
-        "label": "Medical needs",
-        "blurb": "Pets with medical needs can be harder to place, so we give them a boost.",
-    },
-    "OVERLOOKED_GROUP_BOOST": {
-        "label": "Often overlooked",
-        "blurb": "Some pets are historically under-selected, so we correct for that bias.",
-    },
-    "RECENTLY_RETURNED_BOOST": {
-        "label": "Recently returned",
-        "blurb": "This pet was returned and may need extra visibility to find a stable home.",
-    },
-    "PASS_FEEDBACK_VISIBILITY_BOOST": {
-        "label": "Needs rerouting",
-        "blurb": "Recent feedback suggests this pet may need to be shown more intentionally, not less often.",
-    },
-    "PASS_FEEDBACK_DISTANCE_MATCH": {
-        "label": "Distance fit",
-        "blurb": "This pet has often been passed for distance, and your location may make the fit more realistic.",
-    },
-    "PASS_FEEDBACK_HOME_MATCH": {
-        "label": "Home fit",
-        "blurb": "This pet has often been passed for home-size concerns, and your setup may fit better.",
-    },
-    "PASS_FEEDBACK_ACTIVITY_MATCH": {
-        "label": "Energy fit",
-        "blurb": "This pet has often been passed for energy or age, and your profile suggests a stronger match.",
-    },
-}
+from .api_client import (
+    WooferAPIError,
+    api_delete,
+    api_get,
+    api_login,
+    api_logout,
+    api_post,
+    api_put,
+    api_signup,
+    backend_access_available,
+    clear_backend_auth,
+    get_backend_account,
+    has_backend_session,
+)
 
 SPECIES_OPTIONS = [
     {"value": "DOG", "label": "Dogs"},
@@ -101,6 +76,8 @@ LISTING_REVIEW_KIND_OPTIONS = [
     {"value": "ADOPTABLE_PET", "label": "Adoptable pet"},
 ]
 
+HOME_FEED_PAGE_SIZE = 3
+
 ENRICHMENT_REVIEW_ASSET_OPTIONS = [
     {"value": "", "label": "All enrichment"},
     {"value": "TEXT", "label": "Text"},
@@ -118,44 +95,6 @@ ENRICHMENT_GENERATION_STATUS_OPTIONS = [
     {"value": "", "label": "All generation states"},
     {"value": "GENERATED", "label": "Generated"},
     {"value": "FAILED", "label": "Failed"},
-]
-
-PASS_REASON_OPTIONS = [
-    {
-        "value": "TOO_FAR",
-        "label": "Too far",
-        "blurb": "This helps Woofer route the pet toward adopters who are geographically closer.",
-    },
-    {
-        "value": "TOO_BIG",
-        "label": "Too big",
-        "blurb": "This helps us route the pet toward homes that can handle the size more comfortably.",
-    },
-    {
-        "value": "TOO_YOUNG",
-        "label": "Too young",
-        "blurb": "This helps us route the pet toward adopters looking for a younger life stage.",
-    },
-    {
-        "value": "TOO_HIGH_ENERGY",
-        "label": "Too much energy",
-        "blurb": "This helps us route the pet toward homes that want more activity and stimulation.",
-    },
-    {
-        "value": "NOT_RIGHT_FIT",
-        "label": "Not the right fit",
-        "blurb": "This tells Woofer the mismatch is about fit, not the pet's worth.",
-    },
-    {
-        "value": "NOT_RIGHT_NOW",
-        "label": "Not right now",
-        "blurb": "This tells Woofer the timing is off so the pet can stay visible elsewhere.",
-    },
-    {
-        "value": "OTHER",
-        "label": "Other",
-        "blurb": "Capture a more specific signal that can help place this pet better.",
-    },
 ]
 
 
@@ -197,6 +136,10 @@ def _error_copy(status_code, payload):
 
 
 def _render_api_error(request, error: WooferAPIError, *, status=502):
+    if error.status_code in {401, 403}:
+        clear_backend_auth(request)
+        return redirect(_login_redirect_path(request))
+
     payload = error.payload if isinstance(error.payload, dict) else None
     copy = _error_copy(error.status_code, payload)
     return render(
@@ -275,27 +218,56 @@ def _normalize_feed_mode(requested_mode):
     return candidate
 
 
+def _feed_return_path(selected_mode):
+    if selected_mode == "best_match":
+        return "/app/"
+    return f"/app/?{urlencode({'mode': selected_mode})}"
+
+
+def _resolve_home_feed_mode(requested_mode, *, home_postal_code=""):
+    api_mode = requested_mode
+    feed_mode_note = None
+
+    if requested_mode == "nearby" and not home_postal_code:
+        api_mode = "best_match"
+        feed_mode_note = "Add your ZIP code in Match Profile to sort this feed by distance."
+
+    return api_mode, feed_mode_note
+
+
+def _load_home_feed_page(*, request, requested_mode, home_postal_code="", cursor=None, limit=HOME_FEED_PAGE_SIZE):
+    api_mode, feed_mode_note = _resolve_home_feed_mode(requested_mode, home_postal_code=home_postal_code)
+    params = {"limit": limit, "mode": api_mode}
+    if cursor:
+        params["cursor"] = cursor
+    api_result = api_get("/api/v1/pets", request=request, params=params)
+    return api_result, feed_mode_note
+
+
+def _render_home_feed_items(*, request, items, liked_ids, requested_mode):
+    return render_to_string(
+        "home_feed_items.html",
+        {
+            "items": items,
+            "liked_ids": liked_ids,
+            "feed_return_path": _feed_return_path(requested_mode),
+        },
+        request=request,
+    )
+
+
 def _build_feed_modes(selected_mode):
     items = []
     for mode in FEED_MODES:
         mode_item = dict(mode)
         mode_item["selected"] = mode_item["value"] == selected_mode
-        mode_item["href"] = f"/?{urlencode({'mode': mode_item['value']})}"
+        mode_item["href"] = f"/app/?{urlencode({'mode': mode_item['value']})}"
         items.append(mode_item)
     return items
 
 
 def _selected_feed_mode(feed_modes, selected_mode):
     return next((mode for mode in feed_modes if mode["value"] == selected_mode), feed_modes[0])
-
-
-def _build_pass_reason_options(selected_reason=None):
-    items = []
-    for option in PASS_REASON_OPTIONS:
-        item = dict(option)
-        item["selected"] = item["value"] == selected_reason
-        items.append(item)
-    return items
 
 
 def _normalize_compare_pet_ids(pet_ids):
@@ -314,9 +286,9 @@ def _compare_params(pet_ids):
     return [("pet_id", pet_id) for pet_id in pet_ids]
 
 
-def _continue_browsing_matches(*, exclude_pet_id=None, limit=3):
+def _continue_browsing_matches(*, request, exclude_pet_id=None, limit=3):
     try:
-        api_result = api_get("/api/v1/pets", params={"limit": 6, "mode": "best_match"})
+        api_result = api_get("/api/v1/pets", request=request, params={"limit": 6, "mode": "best_match"})
     except WooferAPIError:
         return []
 
@@ -366,8 +338,34 @@ def _redirect_target(request, default):
     return default
 
 
-def _liked_pet_ids():
-    liked = api_get("/api/v1/interests")
+def _login_redirect_path(request):
+    next_value = request.get_full_path() if request is not None else "/app/"
+    return f"/login/?{urlencode({'next': next_value})}"
+
+
+def _collect_error_messages(details):
+    messages = []
+    if isinstance(details, dict):
+        for value in details.values():
+            messages.extend(_collect_error_messages(value))
+    elif isinstance(details, list):
+        for value in details:
+            messages.extend(_collect_error_messages(value))
+    elif details:
+        messages.append(str(details))
+    return messages
+
+
+def _auth_form_error(error: WooferAPIError):
+    payload = error.payload if isinstance(error.payload, dict) else None
+    detail_messages = _collect_error_messages(_payload_error(payload).get("details"))
+    if detail_messages:
+        return detail_messages[0]
+    return _error_copy(error.status_code, payload)["message"]
+
+
+def _liked_pet_ids(request):
+    liked = api_get("/api/v1/interests", request=request)
     liked_ids = set()
     for item in liked.get("data", {}).get("items", []):
         pet = item.get("pet", {})
@@ -376,24 +374,117 @@ def _liked_pet_ids():
     return liked_ids, liked
 
 
+def landing(request):
+    if has_backend_session(request):
+        return redirect("/app/")
+
+    return render(
+        request,
+        "landing.html",
+        {
+            "can_open_app": backend_access_available(request),
+        },
+    )
+
+
+def login_view(request):
+    if has_backend_session(request):
+        return redirect(_redirect_target(request, "/app/"))
+
+    if request.method == "POST":
+        email = (request.POST.get("email") or "").strip()
+        password = request.POST.get("password") or ""
+
+        try:
+            api_login(request, email=email, password=password)
+            return redirect(_redirect_target(request, "/app/"))
+        except WooferAPIError as error:
+            return render(
+                request,
+                "login.html",
+                {
+                    "email": email,
+                    "error_message": _auth_form_error(error),
+                    "next_target": _redirect_target(request, "/app/"),
+                },
+                status=400 if error.status_code < 500 else 502,
+            )
+
+    return render(
+        request,
+        "login.html",
+        {
+            "email": "",
+            "error_message": None,
+            "next_target": _redirect_target(request, "/app/"),
+        },
+    )
+
+
+def signup_view(request):
+    if has_backend_session(request):
+        return redirect(_redirect_target(request, "/app/"))
+
+    if request.method == "POST":
+        first_name = (request.POST.get("first_name") or "").strip()
+        email = (request.POST.get("email") or "").strip()
+        password = request.POST.get("password") or ""
+
+        try:
+            api_signup(request, first_name=first_name, email=email, password=password)
+            return redirect(_redirect_target(request, "/app/"))
+        except WooferAPIError as error:
+            return render(
+                request,
+                "signup.html",
+                {
+                    "first_name": first_name,
+                    "email": email,
+                    "error_message": _auth_form_error(error),
+                    "next_target": _redirect_target(request, "/app/"),
+                },
+                status=400 if error.status_code < 500 else 502,
+            )
+
+    return render(
+        request,
+        "signup.html",
+        {
+            "first_name": "",
+            "email": "",
+            "error_message": None,
+            "next_target": _redirect_target(request, "/app/"),
+        },
+    )
+
+
+def logout_view(request):
+    if request.method == "POST":
+        try:
+            api_logout(request)
+        except WooferAPIError:
+            clear_backend_auth(request)
+        return redirect("/?msg=signed_out")
+
+    return redirect("/")
+
+
 def home(request):
     try:
-        home_dashboard_result = api_get("/api/v1/dashboard/home")
+        home_dashboard_result = api_get("/api/v1/dashboard/home", request=request)
         home_dashboard = home_dashboard_result.get("data", {}) or {}
 
-        profile_result = api_get("/api/v1/profile")
+        profile_result = api_get("/api/v1/profile", request=request)
         profile_data = profile_result.get("data", {}) or {}
         match_profile = _build_match_profile(profile_data)
 
         requested_mode = _normalize_feed_mode(request.GET.get("mode"))
-        api_mode = requested_mode
-        feed_mode_note = None
-        if requested_mode == "nearby" and not match_profile["home_postal_code"]:
-            api_mode = "best_match"
-            feed_mode_note = "Add your ZIP code in Match Profile to sort this feed by distance."
-
-        api_result = api_get("/api/v1/pets", params={"limit": 12, "mode": api_mode})
-        liked_ids, liked_result = _liked_pet_ids()
+        api_result, feed_mode_note = _load_home_feed_page(
+            request=request,
+            requested_mode=requested_mode,
+            home_postal_code=match_profile["home_postal_code"],
+        )
+        liked_ids, liked_result = _liked_pet_ids(request)
         feed_modes = _build_feed_modes(requested_mode)
 
         return render(
@@ -402,7 +493,6 @@ def home(request):
             {
                 "api_result": api_result,
                 "liked_ids": liked_ids,
-                "why_shown_copy": WHY_SHOWN_COPY,
                 "profile": profile_data,
                 "feed_mode": requested_mode,
                 "feed_modes": feed_modes,
@@ -410,20 +500,79 @@ def home(request):
                 "feed_mode_note": feed_mode_note,
                 "shortlist_count": len(liked_result.get("data", {}).get("items", [])),
                 "home_dashboard": home_dashboard,
+                "feed_page_size": HOME_FEED_PAGE_SIZE,
+                "feed_return_path": _feed_return_path(requested_mode),
             },
         )
     except WooferAPIError as e:
         return _render_api_error(request, e)
 
 
-def like_pet(request, pet_id):
-    if request.method != "POST":
-        return redirect(_redirect_target(request, "/"))
+def home_feed_page(request):
+    requested_mode = _normalize_feed_mode(request.GET.get("mode"))
+    cursor = (request.GET.get("cursor") or "").strip() or None
 
     try:
-        redirect_target = _redirect_target(request, "/")
-        before, _ = _liked_pet_ids()
-        api_post(f"/api/v1/pets/{pet_id}/interest", {})
+        home_postal_code = ""
+        if requested_mode == "nearby":
+            profile_result = api_get("/api/v1/profile", request=request)
+            profile_data = profile_result.get("data", {}) or {}
+            preferences = _build_match_profile(profile_data)
+            home_postal_code = preferences.get("home_postal_code", "")
+
+        api_result, _ = _load_home_feed_page(
+            request=request,
+            requested_mode=requested_mode,
+            home_postal_code=home_postal_code,
+            cursor=cursor,
+        )
+        liked_ids, _ = _liked_pet_ids(request)
+        items = api_result.get("data", {}).get("items", []) or []
+
+        return JsonResponse(
+            {
+                "ok": True,
+                "html": _render_home_feed_items(
+                    request=request,
+                    items=items,
+                    liked_ids=liked_ids,
+                    requested_mode=requested_mode,
+                ),
+                "count": len(items),
+                "next_cursor": api_result.get("data", {}).get("next_cursor"),
+            }
+        )
+    except WooferAPIError as e:
+        if e.status_code in {401, 403}:
+            clear_backend_auth(request)
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "redirect_url": _login_redirect_path(request),
+                },
+                status=e.status_code or 403,
+            )
+        copy = _error_copy(e.status_code, e.payload if isinstance(e.payload, dict) else None)
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": {
+                    "title": copy["title"],
+                    "message": copy["message"],
+                },
+            },
+            status=e.status_code or 502,
+        )
+
+
+def like_pet(request, pet_id):
+    if request.method != "POST":
+        return redirect(_redirect_target(request, "/app/"))
+
+    try:
+        redirect_target = _redirect_target(request, "/app/")
+        before, _ = _liked_pet_ids(request)
+        api_post(f"/api/v1/pets/{pet_id}/interest", {}, request=request)
         if str(pet_id) in before:
             return redirect(_with_message(redirect_target, "already_liked"))
         return redirect(_with_message(redirect_target, "liked"))
@@ -437,7 +586,7 @@ def unlike_pet(request, pet_id):
 
     try:
         redirect_target = _redirect_target(request, "/likes/")
-        api_delete(f"/api/v1/pets/{pet_id}/interest")
+        api_delete(f"/api/v1/pets/{pet_id}/interest", request=request)
         return redirect(_with_message(redirect_target, "removed"))
     except WooferAPIError as e:
         return _render_api_error(request, e)
@@ -448,7 +597,7 @@ def apply_pet(request, pet_id):
         if request.method == "POST":
             applicant_message = (request.POST.get("message") or "").strip()
             if len(applicant_message) > 1000:
-                pet_result = api_get(f"/api/v1/pets/{pet_id}")
+                pet_result = api_get(f"/api/v1/pets/{pet_id}", request=request)
                 pet = (pet_result or {}).get("data") or None
                 return render(
                     request,
@@ -464,9 +613,10 @@ def apply_pet(request, pet_id):
             result = api_post(
                 f"/api/v1/pets/{pet_id}/apply",
                 {"message": applicant_message, "payload": {}},
+                request=request,
             )
             data = result.get("data", {})
-            suggestions = _continue_browsing_matches(exclude_pet_id=data.get("pet_id"), limit=3)
+            suggestions = _continue_browsing_matches(request=request, exclude_pet_id=data.get("pet_id"), limit=3)
 
             return render(
                 request,
@@ -489,7 +639,7 @@ def apply_pet(request, pet_id):
                 },
             )
 
-        api_result = api_get(f"/api/v1/pets/{pet_id}")
+        api_result = api_get(f"/api/v1/pets/{pet_id}", request=request)
         pet = (api_result or {}).get("data") or None
         return render(
             request,
@@ -507,7 +657,7 @@ def apply_pet(request, pet_id):
 def profile(request):
     try:
         if request.method == "POST":
-            current_profile_result = api_get("/api/v1/profile")
+            current_profile_result = api_get("/api/v1/profile", request=request)
             current_profile = current_profile_result.get("data", {}) or {}
             existing_preferences = current_profile.get("preferences", {}) or {}
 
@@ -554,10 +704,10 @@ def profile(request):
                 preferences=preferences,
             )
 
-            api_put("/api/v1/profile", payload)
+            api_put("/api/v1/profile", payload, request=request)
             return redirect("/profile/?msg=saved")
 
-        api_result = api_get("/api/v1/profile")
+        api_result = api_get("/api/v1/profile", request=request)
         profile_data = api_result.get("data", {}) or {}
         match_profile = _build_match_profile(profile_data)
 
@@ -579,7 +729,7 @@ def profile(request):
 
 def applications(request):
     try:
-        api_result = api_get("/api/v1/applications")
+        api_result = api_get("/api/v1/applications", request=request)
         items = api_result.get("data", {}).get("items", [])
         return render(
             request,
@@ -593,40 +743,9 @@ def applications(request):
         return _render_api_error(request, e)
 
 
-def pass_pet(request, pet_id):
-    redirect_target = _redirect_target(request, "/")
-
-    try:
-        if request.method == "POST":
-            reason_code = (request.POST.get("reason_code") or "").strip()
-            payload = {}
-            if reason_code:
-                payload["reason_code"] = reason_code
-                if reason_code == "OTHER":
-                    payload["reason_note"] = (request.POST.get("reason_note") or "").strip()
-
-            api_post(f"/api/v1/pets/{pet_id}/pass", payload)
-            return redirect(_with_message(redirect_target, "passed"))
-
-        api_result = api_get(f"/api/v1/pets/{pet_id}")
-        pet = (api_result or {}).get("data") or None
-
-        return render(
-            request,
-            "pass_pet.html",
-            {
-                "pet": pet,
-                "next": redirect_target,
-                "pass_reason_options": _build_pass_reason_options(request.GET.get("reason_code")),
-            },
-        )
-    except WooferAPIError as e:
-        return _render_api_error(request, e)
-
-
 def likes(request):
     try:
-        api_result = api_get("/api/v1/interests")
+        api_result = api_get("/api/v1/interests", request=request)
         items = api_result.get("data", {}).get("items", [])
         return render(
             request,
@@ -654,7 +773,7 @@ def compare_pets(request):
         return redirect(_with_message("/likes/", "compare_max"))
 
     try:
-        api_result = api_get("/api/v1/pets/compare", params=_compare_params(selected_pet_ids))
+        api_result = api_get("/api/v1/pets/compare", request=request, params=_compare_params(selected_pet_ids))
         return render(
             request,
             "compare.html",
@@ -662,7 +781,6 @@ def compare_pets(request):
                 "items": api_result.get("data", {}).get("items", []),
                 "selected_pet_ids": selected_pet_ids,
                 "compare_count": len(selected_pet_ids),
-                "why_shown_copy": WHY_SHOWN_COPY,
             },
         )
     except WooferAPIError as e:
@@ -682,11 +800,11 @@ def pet_detail(request, pet_id):
     is_unavailable = False
 
     try:
-        api_result = api_get(f"/api/v1/pets/{pet_id}")
+        api_result = api_get(f"/api/v1/pets/{pet_id}", request=request)
         pet = (api_result or {}).get("data") or None
 
         if pet:
-            liked_ids, _ = _liked_pet_ids()
+            liked_ids, _ = _liked_pet_ids(request)
             is_saved = str(pet.get("pet_id")) in liked_ids
     except WooferAPIError as e:
         payload = e.payload if isinstance(e.payload, dict) else None
@@ -704,7 +822,6 @@ def pet_detail(request, pet_id):
             "share_url": share_url,
             "is_saved": is_saved,
             "is_unavailable": is_unavailable,
-            "why_shown_copy": WHY_SHOWN_COPY,
         },
     )
 
@@ -720,7 +837,7 @@ def listing_review(request):
         params["listing_kind"] = listing_kind
 
     try:
-        api_result = api_get("/api/v1/dashboard/listing-review", params=params or None)
+        api_result = api_get("/api/v1/dashboard/listing-review", request=request, params=params or None)
         dashboard = api_result.get("data", {}) or {}
         return render(
             request,
@@ -756,7 +873,7 @@ def enrichment_review(request):
         params["stale_only"] = "1"
 
     try:
-        api_result = api_get("/api/v1/dashboard/enrichment-review", params=params or None)
+        api_result = api_get("/api/v1/dashboard/enrichment-review", request=request, params=params or None)
         dashboard = api_result.get("data", {}) or {}
         return render(
             request,
@@ -785,6 +902,7 @@ def enrichment_review_action(request, asset_type, pet_id, action):
         api_post(
             f"/api/v1/dashboard/enrichment-review/{asset_type}/{pet_id}/{action}",
             {},
+            request=request,
         )
         message = "approved" if str(action).strip().lower() == "approve" else "rejected"
         return redirect(_with_message(redirect_target, message))
@@ -794,7 +912,7 @@ def enrichment_review_action(request, asset_type, pet_id, action):
 
 def foster(request):
     try:
-        api_result = api_get("/api/v1/profile")
+        api_result = api_get("/api/v1/profile", request=request)
         profile = api_result.get("data", {}) or {}
         preferences = profile.get("preferences", {}) or {}
         foster_open = bool(preferences.get("open_to_foster", False))

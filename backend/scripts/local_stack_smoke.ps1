@@ -52,7 +52,6 @@ if (-not $newestFeed.ok -or $newestFeed.data.mode -ne "newest") {
 
 $comparePetIdA = [string]$feed.data.items[1].pet_id
 $comparePetIdB = [string]$feed.data.items[2].pet_id
-$passPetId = [string]$feed.data.items[3].pet_id
 
 foreach ($comparePetId in @($comparePetIdA, $comparePetIdB)) {
     $interest = Invoke-RestMethod `
@@ -73,18 +72,6 @@ $compareApi = Invoke-RestMethod `
     -TimeoutSec 10
 if (-not $compareApi.ok -or $compareApi.data.count -ne 2) {
     throw "Compare API smoke did not return two pets"
-}
-
-$passPayload = '{"reason_code":"NOT_RIGHT_NOW"}'
-$passResponse = Invoke-RestMethod `
-    -Method Post `
-    -Uri "$BackendBaseUrl/api/v1/pets/$passPetId/pass" `
-    -Headers $backendHeaders `
-    -ContentType "application/json" `
-    -Body $passPayload `
-    -TimeoutSec 10
-if (-not $passResponse.ok -or $passResponse.data.reason_code -ne "NOT_RIGHT_NOW") {
-    throw "Pass flow smoke did not persist the expected reason"
 }
 
 $dashboard = Invoke-RestMethod -Uri "$BackendBaseUrl/api/v1/dashboard/home" -Headers $backendHeaders -TimeoutSec 10
@@ -116,20 +103,30 @@ if (-not $enrichmentReview.data.summary) {
     throw "Enrichment review did not return a summary payload"
 }
 
-$homePage = Get-UrlResponse -Url "$WebBaseUrl/"
-if ($homePage.status -ne 200) {
-    throw "Web home returned HTTP $($homePage.status)"
+$landingPage = Get-UrlResponse -Url "$WebBaseUrl/"
+if ($landingPage.status -ne 200) {
+    throw "Web landing returned HTTP $($landingPage.status)"
 }
 if (
-    $homePage.body -notmatch "Woofer" `
-    -or $homePage.body -notmatch "Best Match" `
-    -or $homePage.body -notmatch "Likes"
+    $landingPage.body -notmatch "Woofer" `
+    -or $landingPage.body -notmatch "Create account" `
+    -or $landingPage.body -notmatch "Sign in"
 ) {
-    throw "Web home did not render the expected core sections"
+    throw "Web landing did not render the expected public entry sections"
 }
-$newestHome = Get-UrlResponse -Url "$WebBaseUrl/?mode=newest"
+$appHome = Get-UrlResponse -Url "$WebBaseUrl/app/"
+if ($appHome.status -ne 200) {
+    throw "Web app home returned HTTP $($appHome.status)"
+}
+if (
+    $appHome.body -notmatch "Best Match" `
+    -or $appHome.body -notmatch "Likes"
+) {
+    throw "Web app home did not render the expected app feed sections"
+}
+$newestHome = Get-UrlResponse -Url "$WebBaseUrl/app/?mode=newest"
 if ($newestHome.status -ne 200) {
-    throw "Web newest-mode home returned HTTP $($newestHome.status)"
+    throw "Web newest-mode app home returned HTTP $($newestHome.status)"
 }
 
 $profilePage = Get-UrlResponse -Url "$WebBaseUrl/profile/"
@@ -155,10 +152,6 @@ if ($likesPage.status -ne 200) {
 $comparePage = Get-UrlResponse -Url "$WebBaseUrl/compare/?pet_id=$comparePetIdA&pet_id=$comparePetIdB"
 if ($comparePage.status -ne 200) {
     throw "Web compare returned HTTP $($comparePage.status)"
-}
-$passPage = Get-UrlResponse -Url "$WebBaseUrl/pets/$passPetId/pass/?next=%2F"
-if ($passPage.status -ne 200) {
-    throw "Web pass page returned HTTP $($passPage.status)"
 }
 
 $galleryCandidate = @($galleryFeed.data.items | Where-Object { $_.photos -and $_.photos.Count -gt 1 }) | Select-Object -First 1
@@ -207,14 +200,14 @@ Write-Host ""
 Write-Host "Local stack smoke passed."
 Write-Host "Backend: $BackendBaseUrl/api/health"
 Write-Host "Smoke user: $DevUser"
-Write-Host "Web home: $WebBaseUrl/"
-Write-Host "Web home (newest): $WebBaseUrl/?mode=newest"
+Write-Host "Web landing: $WebBaseUrl/"
+Write-Host "Web app home: $WebBaseUrl/app/"
+Write-Host "Web app home (newest): $WebBaseUrl/app/?mode=newest"
 Write-Host "Web profile: $WebBaseUrl/profile/"
 Write-Host "Web applications: $WebBaseUrl/applications/"
 Write-Host "Web listing review: $WebBaseUrl/review/listings/?publish_state=HELD"
 Write-Host "Web enrichment review: $WebBaseUrl/review/enrichment/"
 Write-Host "Web likes: $WebBaseUrl/likes/"
 Write-Host "Web compare: $WebBaseUrl/compare/?pet_id=$comparePetIdA&pet_id=$comparePetIdB"
-Write-Host "Web pass page: $WebBaseUrl/pets/$passPetId/pass/?next=%2F"
 Write-Host "Web pet detail: $WebBaseUrl/pets/$firstPetId/"
 Write-Host "Web apply confirmation: $WebBaseUrl/pets/$comparePetIdA/apply/"

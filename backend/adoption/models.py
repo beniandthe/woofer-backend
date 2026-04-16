@@ -62,7 +62,7 @@ class PetQuerySet(models.QuerySet):
 class InterestQuerySet(models.QuerySet):
     def for_user_list(self, user):
         return (
-            self.select_related("pet", "pet__organization")
+            self.select_related("pet", "pet__organization", "pet__risk")
             .only(
                 "interest_id",
                 "created_at",
@@ -73,6 +73,7 @@ class InterestQuerySet(models.QuerySet):
                 "pet__age_group",
                 "pet__size",
                 "pet__sex",
+                "pet__listed_at",
                 "pet__breed_primary",
                 "pet__breed_secondary",
                 "pet__is_mixed",
@@ -84,6 +85,12 @@ class InterestQuerySet(models.QuerySet):
                 "pet__organization__organization_id",
                 "pet__organization__name",
                 "pet__organization__location",
+                "pet__risk__pet_id",
+                "pet__risk__is_long_stay",
+                "pet__risk__is_senior",
+                "pet__risk__is_medical",
+                "pet__risk__is_overlooked_breed_group",
+                "pet__risk__recently_returned",
             )
             .filter(user=user)
             .order_by("-created_at")
@@ -93,7 +100,7 @@ class InterestQuerySet(models.QuerySet):
 class ApplicationQuerySet(models.QuerySet):
     def with_list_context(self):
         return (
-            self.select_related("pet", "organization")
+            self.select_related("pet", "organization", "pet__risk")
             .only(
                 "application_id",
                 "user_id",
@@ -110,6 +117,7 @@ class ApplicationQuerySet(models.QuerySet):
                 "pet__age_group",
                 "pet__size",
                 "pet__sex",
+                "pet__listed_at",
                 "pet__breed_primary",
                 "pet__breed_secondary",
                 "pet__is_mixed",
@@ -130,6 +138,12 @@ class ApplicationQuerySet(models.QuerySet):
                 "organization__adoption_url",
                 "organization__meet_pets",
                 "organization__is_common_application_accepted",
+                "pet__risk__pet_id",
+                "pet__risk__is_long_stay",
+                "pet__risk__is_senior",
+                "pet__risk__is_medical",
+                "pet__risk__is_overlooked_breed_group",
+                "pet__risk__recently_returned",
             )
         )
 
@@ -589,43 +603,6 @@ class Application(models.Model):
             models.Index(fields=["email_status"]),
             models.Index(fields=["user", "-created_at"], name="application_user_created_idx"),
         ]
-   
-class PetSeen(models.Model):
-    """
-    User-scoped seen/pass marker.
-    MVP: used to prevent immediate resurfacing in the feed.
-    """
-    class PassReason(models.TextChoices):
-        TOO_FAR = "TOO_FAR"
-        TOO_BIG = "TOO_BIG"
-        TOO_YOUNG = "TOO_YOUNG"
-        TOO_HIGH_ENERGY = "TOO_HIGH_ENERGY"
-        NOT_RIGHT_FIT = "NOT_RIGHT_FIT"
-        NOT_RIGHT_NOW = "NOT_RIGHT_NOW"
-        OTHER = "OTHER"
-
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="seen_pets",
-    )
-    pet = models.ForeignKey(
-        Pet,
-        on_delete=models.CASCADE,
-        related_name="seen_by",
-    )
-    reason_code = models.CharField(max_length=32, choices=PassReason.choices, blank=True, default="")
-    reason_note = models.CharField(max_length=255, blank=True, default="")
-    seen_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["user", "pet"], name="uniq_petseen_user_pet"),
-        ]
-        indexes = [
-            models.Index(fields=["seen_at"]),
-            models.Index(fields=["user", "reason_code"], name="petseen_user_reason_idx"),
-        ]        
 
 
 class RiskClassification(models.Model):

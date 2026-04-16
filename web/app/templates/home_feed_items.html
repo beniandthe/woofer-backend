@@ -1,0 +1,71 @@
+{% load woofer_extras %}
+{% for pet in items %}
+<li class="card feed-card" data-feed-item>
+    {% if pet.photos and pet.photos.0 %}
+    <div class="card-photo">
+        <a href="/pets/{{ pet.pet_id }}/">
+            <img src="{{ pet.photos.0 }}"
+                 alt="Photo of {{ pet.name }}"
+                 loading="lazy"
+                 decoding="async"
+                 fetchpriority="low"
+                 referrerpolicy="no-referrer" />
+        </a>
+    </div>
+    {% else %}
+    <div class="card-photo empty-photo">
+        <small>Photo coming soon</small>
+    </div>
+    {% endif %}
+
+    <div class="feed-card__body">
+        <div class="feed-card__intro">
+            <strong class="feed-card__title"><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
+            <div class="feed-card__meta-group">
+                <div class="meta-line feed-card__meta">
+                    {{ pet.display.species_label|default:pet.species|title }}
+                    {% if pet.display.age_label or pet.age_group %} · {{ pet.display.age_label|default:pet.age_group|title }}{% endif %}
+                    {% if pet.display.size_label or pet.size %} · {{ pet.display.size_label|default:pet.size }}{% endif %}
+                </div>
+                {% if pet.organization %}
+                <div class="meta-line feed-card__meta">
+                    {{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}
+                </div>
+                {% else %}
+                <div class="meta-line feed-card__meta feed-card__meta--ghost" aria-hidden="true">&nbsp;</div>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if pet.display.summary or pet.ai_description %}
+        <p class="feed-card__summary">{{ pet.display.summary|default:pet.ai_description }}</p>
+        {% else %}
+        <p class="feed-card__summary"><em>This rescue has shared the basics so far, and more details may still be on the way.</em></p>
+        {% endif %}
+
+        {% if pet.pet_id in liked_ids %}
+        <div class="feed-card__signals">
+            <span class="pill">Liked</span>
+        </div>
+        {% endif %}
+
+        <div class="actions feed-card__actions">
+            {% if pet.pet_id in liked_ids %}
+            <form method="post" action="{% url 'unlike_pet' pet.pet_id %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ feed_return_path }}" />
+                <button type="submit" class="secondary">Unlike</button>
+            </form>
+            {% else %}
+            <form method="post" action="{% url 'like_pet' pet.pet_id %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ feed_return_path }}" />
+                <button type="submit">Like</button>
+            </form>
+            {% endif %}
+
+            <a class="button" href="{% url 'pet_apply' pet.pet_id %}">Apply with Woofer</a>
+        </div>
+    </div>
+</li>
+{% endfor %}

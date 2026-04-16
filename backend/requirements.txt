@@ -4,6 +4,7 @@ djangorestframework==3.16.1
 psycopg==3.3.2
 psycopg-binary==3.3.2
 python-dotenv==1.2.1
+gunicorn==23.0.0
 sqlparse==0.5.5
 typing_extensions==4.15.0
 tzdata==2025.3

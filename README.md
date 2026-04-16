@@ -128,6 +128,48 @@ Preferred local verification flow:
 Compatibility alias:
 - `.\backend\scripts\alpha_sprint_live_smoke.ps1` still works as a one-shot wrapper around the same flow
 
+### Production Foundation (Beta 17.7)
+Woofer now includes a first production runtime shape for web deployment:
+
+- `backend/Dockerfile`
+- `web/Dockerfile`
+- `docker-compose.prod.yml`
+- `backend/entrypoint.prod.sh`
+- `web/entrypoint.prod.sh`
+- `config.settings.prod` for the backend
+- `woofer_web.settings_prod` for the web app
+
+Baseline production validation commands:
+
+```powershell
+cd C:\Users\rossm\woofer\backend
+$env:DJANGO_SECRET_KEY='replace-with-a-real-long-secret'
+$env:DJANGO_ALLOWED_HOSTS='woofer.example'
+$env:DJANGO_CSRF_TRUSTED_ORIGINS='https://woofer.example'
+.\.venv\Scripts\python manage.py check --deploy --settings config.settings.prod
+```
+
+```powershell
+cd C:\Users\rossm\woofer\web
+$env:DJANGO_SECRET_KEY='replace-with-a-real-long-secret'
+$env:DJANGO_ALLOWED_HOSTS='woofer.example'
+$env:DJANGO_CSRF_TRUSTED_ORIGINS='https://woofer.example'
+.\.venv\Scripts\python manage.py check --deploy --settings woofer_web.settings_prod
+```
+
+Compose validation:
+
+```powershell
+cd C:\Users\rossm\woofer
+docker compose -f docker-compose.prod.yml config
+```
+
+Important:
+- set real domains in `DJANGO_ALLOWED_HOSTS`
+- set real origins in `DJANGO_CSRF_TRUSTED_ORIGINS`
+- use a long random `DJANGO_SECRET_KEY`
+- the production web container talks to the backend container over `http://backend:8000`
+
 ### Safe Dry Run (No DB Writes)
 cd backend
 python manage.py sync_all --provider rescuegroups --limit 25 --dry-run

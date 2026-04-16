@@ -187,6 +187,49 @@ cd C:\Users\rossm\woofer\web
 .\.venv\Scripts\Activate.ps1
 python manage.py runserver 8001
 
+### Production configuration baseline
+Woofer now has a first web deployment shape built around:
+
+- `backend/Dockerfile`
+- `web/Dockerfile`
+- `docker-compose.prod.yml`
+- backend settings module: `config.settings.prod`
+- web settings module: `woofer_web.settings_prod`
+
+Recommended production env additions:
+- `DJANGO_ALLOWED_HOSTS=your-domain.example,www.your-domain.example`
+- `DJANGO_CSRF_TRUSTED_ORIGINS=https://your-domain.example,https://www.your-domain.example`
+- `DJANGO_SECRET_KEY=<long random secret>`
+- `DJANGO_SECURE_SSL_REDIRECT=1`
+- `DJANGO_SESSION_COOKIE_SECURE=1`
+- `DJANGO_CSRF_COOKIE_SECURE=1`
+
+Validate backend production settings:
+
+    cd C:\Users\rossm\woofer\backend
+    $env:DJANGO_SECRET_KEY='replace-with-a-real-long-secret'
+    $env:DJANGO_ALLOWED_HOSTS='woofer.example'
+    $env:DJANGO_CSRF_TRUSTED_ORIGINS='https://woofer.example'
+    .\.venv\Scripts\python manage.py check --deploy --settings config.settings.prod
+
+Validate web production settings:
+
+    cd C:\Users\rossm\woofer\web
+    $env:DJANGO_SECRET_KEY='replace-with-a-real-long-secret'
+    $env:DJANGO_ALLOWED_HOSTS='woofer.example'
+    $env:DJANGO_CSRF_TRUSTED_ORIGINS='https://woofer.example'
+    .\.venv\Scripts\python manage.py check --deploy --settings woofer_web.settings_prod
+
+Validate the production compose file:
+
+    cd C:\Users\rossm\woofer
+    docker compose -f docker-compose.prod.yml config
+
+Notes:
+- the production compose path keeps Postgres internal to the Docker network
+- the web container points to the backend container at `http://backend:8000`
+- local dev scripts remain the preferred path for everyday development
+
 ### Destructive local reset
 If the local Postgres volume is beyond repair and you are okay losing local data:
 

@@ -4,11 +4,11 @@ from typing import Optional, Tuple, List
 import math
 from decimal import Decimal
 from django.conf import settings
-from adoption.models import Pet, AdopterProfile, Interest, PetSeen, Application
+from adoption.models import Pet, AdopterProfile, Interest, Application
 from adoption.profile_preferences import normalize_profile_preferences
 from adoption.services.ranking_service import RankedPet, RankingService, DIVERSITY_TARGET_BOOSTED_RATIO, DIVERSITY_MIN_NORMAL_PER_PAGE
 from adoption.services.ranked_cursor import decode_rank_cursor, encode_rank_cursor
-from django.db.models import Count, Subquery
+from django.db.models import Subquery
 from adoption.services.user_profile_service import UserProfileService
 from adoption.services.zip_geo_service import ZipGeoService
 
@@ -92,17 +92,15 @@ class PetFeedService:
         # APPLY PROFILE FILTERS (returns distance_ctx)
         base_qs, distance_ctx = PetFeedService._apply_profile_filters(base_qs, profile, home_center=home_center)
 
-        # Exclude "already decided" pets (user scoped)
+        # Exclude pets with active positive intent or applications (user scoped)
         if user is not None and getattr(user, "is_authenticated", False):
             liked_pet_ids = Interest.objects.filter(user=user).values("pet_id")
             applied_pet_ids = Application.objects.filter(user=user).values("pet_id")
-            passed_pet_ids = PetSeen.objects.filter(user=user).values("pet_id")
 
             base_qs = (
                 base_qs
                 .exclude(pet_id__in=Subquery(liked_pet_ids))
                 .exclude(pet_id__in=Subquery(applied_pet_ids))
-                .exclude(pet_id__in=Subquery(passed_pet_ids))
             )
 
         # Candidate set: stable deterministic DB fetch
@@ -136,8 +134,6 @@ class PetFeedService:
 
         if stats is not None and not stats.distance_filter_applied:
             stats.post_distance_count = len(candidates)
-
-        PetFeedService._attach_pass_feedback(candidates)
 
         started = perf_counter()
         ranked = PetFeedService._rank_candidates_for_mode(
@@ -230,28 +226,6 @@ class PetFeedService:
             )
 
         return ranked
-
-    @staticmethod
-    def _attach_pass_feedback(candidates):
-        pet_ids = [pet.pet_id for pet in candidates]
-        if not pet_ids:
-            return
-
-        feedback_rows = (
-            PetSeen.objects
-            .filter(pet_id__in=pet_ids)
-            .exclude(reason_code="")
-            .values("pet_id", "reason_code")
-            .annotate(count=Count("pet_id"))
-        )
-
-        feedback_by_pet = {}
-        for row in feedback_rows:
-            pet_id = str(row["pet_id"])
-            feedback_by_pet.setdefault(pet_id, {})[row["reason_code"]] = int(row["count"])
-
-        for pet in candidates:
-            setattr(pet, "_woofer_pass_feedback", feedback_by_pet.get(str(pet.pet_id), {}))
 
     @staticmethod
     def _remap_ranked_scores(ranked, scorer):

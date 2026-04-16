@@ -10,6 +10,7 @@ class _PetStub:
         self.species = kwargs.get("species", "DOG")
         self.age_group = kwargs.get("age_group", "ADULT")
         self.size = kwargs.get("size", "M")
+        self._woofer_rank_reasons = kwargs.get("rank_reasons")
 
 
 class FeedCardPresentationServiceTests(SimpleTestCase):
@@ -35,3 +36,28 @@ class FeedCardPresentationServiceTests(SimpleTestCase):
         display = FeedCardPresentationService.build_for_pet(pet)
 
         self.assertEqual(display["summary"], "This rescue has shared a lighter profile so far.")
+
+    def test_build_for_pet_blends_reason_inference_into_summary(self):
+        pet = _PetStub(
+            ai_description="Gentle and ready for a calm home.",
+            raw_description="",
+            rank_reasons=("LONG_STAY_BOOST",),
+        )
+
+        display = FeedCardPresentationService.build_for_pet(pet)
+
+        self.assertEqual(display["summary"], "Still waiting for the right home. Gentle and ready for a calm home.")
+
+    def test_build_for_pet_keeps_abbreviated_name_together(self):
+        pet = _PetStub(
+            ai_description="A pup with their own vibe. Ready to meet a new sidekick.",
+            raw_description="Mr. Magoo is a gentle, sweet soul who enjoys life's simple pleasures. He loves a quiet routine.",
+            rank_reasons=("LONG_STAY_BOOST",),
+        )
+
+        display = FeedCardPresentationService.build_for_pet(pet)
+
+        self.assertEqual(
+            display["summary"],
+            "Still waiting for the right home. Mr. Magoo is a gentle, sweet soul who enjoys life's simple pleasures.",
+        )

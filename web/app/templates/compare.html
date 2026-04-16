@@ -73,19 +73,6 @@
             </div>
             {% endif %}
 
-            {% if pet.why_shown %}
-            <div class="compare-card__section">
-                <strong>Why Woofer surfaced this pet</strong>
-                <div class="metric-strip" style="margin-top: 8px;">
-                    {% for reason in pet.why_shown %}
-                    {% with info=why_shown_copy|get_item:reason %}
-                    <span class="pill">{{ info.label|default:reason }}</span>
-                    {% endwith %}
-                    {% endfor %}
-                </div>
-            </div>
-            {% endif %}
-
             {% if pet.apply_hint %}
             <p class="detail-paragraph"><strong>Next:</strong> {{ pet.apply_hint }}</p>
             {% endif %}

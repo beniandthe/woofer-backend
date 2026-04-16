@@ -10,12 +10,15 @@ from adoption.api.views.listing_review import ListingReviewView
 from adoption.api.views.interests_create import PetInterestCreateView
 from adoption.api.views.interests_list import InterestsListView
 from adoption.api.views.applications_list import ApplicationsListView
-from adoption.api.views.pets_pass import PetPassView
+from adoption.api.views.auth import AuthLoginView, AuthLogoutView, AuthSignupView
 from adoption.api.views.pet_apply import PetApplyCreateView
 
 
 
 urlpatterns = [
+    path("auth/signup", AuthSignupView.as_view(), name="v1-auth-signup"),
+    path("auth/login", AuthLoginView.as_view(), name="v1-auth-login"),
+    path("auth/logout", AuthLogoutView.as_view(), name="v1-auth-logout"),
     path("me", MeView.as_view(), name="v1-me"),
     path("profile", ProfileView.as_view(), name="v1-profile"),
     path("dashboard/home", HomeDashboardView.as_view(), name="v1-home-dashboard"),
@@ -33,7 +36,5 @@ urlpatterns = [
     path("interests", InterestsListView.as_view(), name="v1-interests-list"),
     path("pets/<uuid:pet_id>/apply", PetApplyCreateView.as_view(), name="v1-pets-apply"),
     path("applications", ApplicationsListView.as_view()),
-    path("pets/<uuid:pet_id>/pass", PetPassView.as_view(), name="pet-pass"),
-
 ]
 

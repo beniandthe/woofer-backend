@@ -1,4 +1,4 @@
-from unittest.mock import call, patch
+from unittest.mock import ANY, call, patch
 import uuid
 
 from django.test import TestCase
@@ -47,6 +47,75 @@ def _build_home_dashboard(*, new_match_count=0, shortlist_count=0, alerts=None, 
             "alerts": alerts or [],
         },
     }
+
+
+class LandingAndAuthViewTests(TestCase):
+    def test_landing_renders_public_entry(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Find the right pet with a calmer, kinder adoption flow.")
+        self.assertContains(response, "Create account")
+        self.assertContains(response, "Sign in")
+        self.assertNotContains(response, "Applications")
+
+    def test_landing_redirects_authenticated_session_to_app(self):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {"email": "amy@example.com", "first_name": "Amy"}
+        session.save()
+
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/app/")
+
+    @patch("app.views.api_login")
+    def test_login_posts_and_redirects_to_app(self, mock_api_login):
+        response = self.client.post(
+            "/login/",
+            {
+                "email": "amy@example.com",
+                "password": "secretpass123",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/app/")
+        mock_api_login.assert_called_once()
+
+    @patch("app.views.api_signup")
+    def test_signup_posts_and_redirects_to_app(self, mock_api_signup):
+        response = self.client.post(
+            "/signup/",
+            {
+                "first_name": "Amy",
+                "email": "amy@example.com",
+                "password": "secretpass123",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/app/")
+        mock_api_signup.assert_called_once()
+
+    @patch("app.views.api_get")
+    def test_app_home_redirects_to_login_when_backend_auth_expires(self, mock_api_get):
+        mock_api_get.side_effect = WooferAPIError(
+            403,
+            {
+                "ok": False,
+                "error": {
+                    "code": "FORBIDDEN",
+                    "message": "Forbidden.",
+                },
+            },
+        )
+
+        response = self.client.get("/app/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/login/?next=%2Fapp%2F")
 
 
 class HomeViewTests(TestCase):
@@ -131,7 +200,7 @@ class HomeViewTests(TestCase):
             {"ok": True, "data": {"items": [{"pet": {"pet_id": pet_1}}]}},
         ]
 
-        response = self.client.get("/")
+        response = self.client.get("/app/")
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Maple")
@@ -141,15 +210,32 @@ class HomeViewTests(TestCase):
         self.assertContains(response, "New since your last visit")
         self.assertContains(response, "Otis")
         self.assertContains(response, "Medium")
-        self.assertContains(response, "application needs attention")
         self.assertContains(response, "Likes")
-        self.assertContains(response, "ethical pet adoption")
-        self.assertContains(response, "Beta Build")
-        self.assertContains(response, "woofer-mark.svg")
+        self.assertContains(response, "Current design implementation (beta)")
+        self.assertContains(response, "v1.1 next")
+        self.assertNotContains(response, "Waiting longer")
+        self.assertContains(response, "woofer-logo-exact.png")
         self.assertNotContains(response, "woofer-mark-dog.svg")
         self.assertNotContains(response, "woofer-mark-cat.svg")
         self.assertContains(response, "Nunito+Sans")
         self.assertContains(response, "family=Manrope")
+        self.assertContains(response, "data-feed-pager")
+        self.assertContains(response, 'data-feed-url="/app/feed/page/"')
+        self.assertContains(response, 'data-page-size="3"')
+        self.assertContains(response, "Show next pets")
+        self.assertContains(response, "Showing 1-2")
+        self.assertContains(response, "feed-card__intro")
+        self.assertContains(response, "home_feed.js")
+        self.assertContains(response, "feed-grid--stable-size")
+        self.assertNotContains(response, "Pass for now")
+        mock_api_get.assert_has_calls(
+            [
+                call("/api/v1/dashboard/home", request=ANY),
+                call("/api/v1/profile", request=ANY),
+                call("/api/v1/pets", request=ANY, params={"limit": 3, "mode": "best_match"}),
+                call("/api/v1/interests", request=ANY),
+            ]
+        )
 
     @patch("app.views.api_get")
     def test_home_passes_selected_mode_to_api(self, mock_api_get):
@@ -160,15 +246,15 @@ class HomeViewTests(TestCase):
             {"ok": True, "data": {"items": []}},
         ]
 
-        response = self.client.get("/?mode=newest")
+        response = self.client.get("/app/?mode=newest")
 
         self.assertEqual(response.status_code, 200)
         mock_api_get.assert_has_calls(
             [
-                call("/api/v1/dashboard/home"),
-                call("/api/v1/profile"),
-                call("/api/v1/pets", params={"limit": 12, "mode": "newest"}),
-                call("/api/v1/interests"),
+                call("/api/v1/dashboard/home", request=ANY),
+                call("/api/v1/profile", request=ANY),
+                call("/api/v1/pets", request=ANY, params={"limit": 3, "mode": "newest"}),
+                call("/api/v1/interests", request=ANY),
             ]
         )
         self.assertContains(response, "Newest")
@@ -183,11 +269,96 @@ class HomeViewTests(TestCase):
             {"ok": True, "data": {"items": []}},
         ]
 
-        response = self.client.get("/?mode=nearby")
+        response = self.client.get("/app/?mode=nearby")
 
         self.assertEqual(response.status_code, 200)
-        mock_api_get.assert_any_call("/api/v1/pets", params={"limit": 12, "mode": "best_match"})
+        mock_api_get.assert_any_call("/api/v1/pets", request=ANY, params={"limit": 3, "mode": "best_match"})
         self.assertContains(response, "Add your ZIP code in Match Profile to sort this feed by distance.")
+
+    @patch("app.views.api_get")
+    def test_home_feed_page_returns_next_batch_markup(self, mock_api_get):
+        pet_1 = str(uuid.uuid4())
+        pet_2 = str(uuid.uuid4())
+        pet_3 = str(uuid.uuid4())
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "items": [
+                        {
+                            "pet_id": pet_1,
+                            "name": "Mabel",
+                            "species": "DOG",
+                            "age_group": "ADULT",
+                            "size": "M",
+                            "photos": [],
+                            "ai_description": "Steady and sweet.",
+                            "display": {
+                                "summary": "Steady and sweet.",
+                                "species_label": "Dog",
+                                "age_label": "Adult",
+                                "size_label": "Medium",
+                            },
+                            "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                            "why_shown": [],
+                        },
+                        {
+                            "pet_id": pet_2,
+                            "name": "Juniper",
+                            "species": "CAT",
+                            "age_group": "YOUNG",
+                            "size": "S",
+                            "photos": [],
+                            "ai_description": "Curious and bright.",
+                            "display": {
+                                "summary": "Curious and bright.",
+                                "species_label": "Cat",
+                                "age_label": "Young",
+                                "size_label": "Small",
+                            },
+                            "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                            "why_shown": [],
+                        },
+                        {
+                            "pet_id": pet_3,
+                            "name": "Otis",
+                            "species": "DOG",
+                            "age_group": "ADULT",
+                            "size": "L",
+                            "photos": [],
+                            "ai_description": "Calm and grounded.",
+                            "display": {
+                                "summary": "Calm and grounded.",
+                                "species_label": "Dog",
+                                "age_label": "Adult",
+                                "size_label": "Large",
+                            },
+                            "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                            "why_shown": ["LONG_STAY_BOOST"],
+                        },
+                    ],
+                    "next_cursor": "cursor-next",
+                },
+            },
+            {"ok": True, "data": {"items": [{"pet": {"pet_id": pet_2}}]}},
+        ]
+
+        response = self.client.get("/app/feed/page/?mode=newest&cursor=cursor-1")
+        payload = response.json()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["count"], 3)
+        self.assertEqual(payload["next_cursor"], "cursor-next")
+        self.assertIn("Mabel", payload["html"])
+        self.assertIn("Otis", payload["html"])
+        self.assertIn('value="/app/?mode=newest"', payload["html"])
+        mock_api_get.assert_has_calls(
+            [
+                call("/api/v1/pets", request=ANY, params={"limit": 3, "mode": "newest", "cursor": "cursor-1"}),
+                call("/api/v1/interests", request=ANY),
+            ]
+        )
 
     @patch("app.views.api_get")
     def test_home_api_error_renders_calm_recovery_state(self, mock_api_get):
@@ -203,7 +374,7 @@ class HomeViewTests(TestCase):
             },
         )
 
-        response = self.client.get("/")
+        response = self.client.get("/app/")
 
         self.assertEqual(response.status_code, 502)
         self.assertContains(response, "We hit a temporary snag.", status_code=502)
@@ -298,6 +469,7 @@ class ProfileViewTests(TestCase):
                     "open_to_foster": True,
                 },
             },
+            request=ANY,
         )
 
 
@@ -354,7 +526,7 @@ class ShortlistViewTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response["Location"], "/likes/?mode=overlooked&msg=removed")
-        mock_api_delete.assert_called_once_with(f"/api/v1/pets/{pet_id}/interest")
+        mock_api_delete.assert_called_once_with(f"/api/v1/pets/{pet_id}/interest", request=ANY)
 
 
 class CompareViewTests(TestCase):
@@ -439,6 +611,7 @@ class CompareViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         mock_api_get.assert_called_once_with(
             "/api/v1/pets/compare",
+            request=ANY,
             params=[("pet_id", pet_1), ("pet_id", pet_2)],
         )
         self.assertContains(response, "Compare liked pets")
@@ -446,51 +619,7 @@ class CompareViewTests(TestCase):
         self.assertContains(response, "Juniper")
         self.assertContains(response, "Medium")
         self.assertContains(response, "Female")
-
-
-class PassFlowViewTests(TestCase):
-    @patch("app.views.api_get")
-    def test_pass_pet_get_renders_reason_capture_page(self, mock_api_get):
-        pet_id = str(uuid.uuid4())
-        mock_api_get.return_value = {
-            "ok": True,
-            "data": {
-                "pet_id": pet_id,
-                "name": "Mabel",
-                "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
-            },
-        }
-
-        response = self.client.get(f"/pets/{pet_id}/pass/?next=/")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Help us find Mabel the right home")
-        self.assertContains(response, "A pass for distance, timing, size, or energy is not a strike against the pet.")
-        self.assertContains(response, "Your feedback helps Woofer learn what fits your life")
-
-    @patch("app.views.api_post")
-    def test_pass_pet_post_sends_reason_payload(self, mock_api_post):
-        pet_id = uuid.uuid4()
-
-        response = self.client.post(
-            f"/pets/{pet_id}/pass/",
-            {
-                "next": "/",
-                "reason_code": "OTHER",
-                "reason_note": "My building has new restrictions.",
-            },
-        )
-
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], "/?msg=passed")
-        mock_api_post.assert_called_once_with(
-            f"/api/v1/pets/{pet_id}/pass",
-            {
-                "reason_code": "OTHER",
-                "reason_note": "My building has new restrictions.",
-            },
-        )
-
+        self.assertNotContains(response, "Why Woofer surfaced this pet")
 
 class ApplicationJourneyViewTests(TestCase):
     @patch("app.views.api_get")
@@ -518,7 +647,7 @@ class ApplicationJourneyViewTests(TestCase):
         response = self.client.get(f"/pets/{pet_id}/apply/")
 
         self.assertEqual(response.status_code, 200)
-        mock_api_get.assert_called_once_with(f"/api/v1/pets/{pet_id}")
+        mock_api_get.assert_called_once_with(f"/api/v1/pets/{pet_id}", request=ANY)
         self.assertContains(response, "Reach out about Mabel")
         self.assertContains(response, "Add a note for the rescue")
         self.assertContains(response, "Adoption fee:")
@@ -620,8 +749,9 @@ class ApplicationJourneyViewTests(TestCase):
         mock_api_post.assert_called_once_with(
             f"/api/v1/pets/{pet_id}/apply",
             {"message": "We have a fenced yard and lots of time for decompression.", "payload": {}},
+            request=ANY,
         )
-        mock_api_get.assert_called_once_with("/api/v1/pets", params={"limit": 6, "mode": "best_match"})
+        mock_api_get.assert_called_once_with("/api/v1/pets", request=ANY, params={"limit": 6, "mode": "best_match"})
         self.assertContains(response, "Mabel is now on your tracker")
         self.assertContains(response, "Finish the rescue")
         self.assertContains(response, "Keep a few good options in view")
@@ -659,7 +789,7 @@ class ApplicationJourneyViewTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         mock_api_post.assert_not_called()
-        mock_api_get.assert_called_once_with(f"/api/v1/pets/{pet_id}")
+        mock_api_get.assert_called_once_with(f"/api/v1/pets/{pet_id}", request=ANY)
         self.assertContains(response, "Keep your note under 1000 characters", status_code=400)
 
     @patch("app.views.api_get")
@@ -813,6 +943,7 @@ class ListingReviewViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         mock_api_get.assert_called_once_with(
             "/api/v1/dashboard/listing-review",
+            request=ANY,
             params={"publish_state": "HELD"},
         )
         self.assertContains(response, "Listing Review")
@@ -868,6 +999,7 @@ class EnrichmentReviewViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         mock_api_get.assert_called_once_with(
             "/api/v1/dashboard/enrichment-review",
+            request=ANY,
             params={"asset_type": "TEXT"},
         )
         self.assertContains(response, "Enrichment Review")
@@ -889,6 +1021,7 @@ class EnrichmentReviewViewTests(TestCase):
         mock_api_post.assert_called_once_with(
             f"/api/v1/dashboard/enrichment-review/text/{pet_id}/approve",
             {},
+            request=ANY,
         )
 
 
@@ -954,7 +1087,8 @@ class PetDetailViewTests(TestCase):
         self.assertContains(response, "Application details")
         self.assertContains(response, "Local adoption only with a home visit requirement.")
         self.assertContains(response, "Adoption fee")
-        self.assertContains(response, "Why Woofer surfaced this pet")
+        self.assertNotContains(response, "Pass for now")
+        self.assertNotContains(response, "Why Woofer surfaced this pet")
         self.assertContains(response, 'class="detail-bullets"')
         self.assertNotContains(response, 'class="fact-item"')
 

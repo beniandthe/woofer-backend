@@ -17,7 +17,7 @@
         <p><strong>This pet isn't available in Woofer right now.</strong></p>
         <p class="muted">They may have been adopted, paused by the rescue, or held while their details are being refreshed.</p>
         <div class="actions">
-            <a class="button secondary" href="/">Back to feed</a>
+            <a class="button secondary" href="/app/">Back to feed</a>
             <a class="button secondary" href="/likes/">Open likes</a>
         </div>
     </section>
@@ -26,7 +26,7 @@
         <p><strong>We couldn't load this pet just now.</strong></p>
         <p class="muted">{{ error.message|default:"Woofer ran into a temporary issue while opening this profile." }}</p>
         <div class="actions">
-            <a class="button secondary" href="/">Back to feed</a>
+            <a class="button secondary" href="/app/">Back to feed</a>
         </div>
     </section>
     {% elif pet %}
@@ -166,20 +166,6 @@
                 {% endif %}
             </section>
 
-            {% if pet.why_shown %}
-            <section class="panel panel--section stack">
-                <div>
-                    <h2 class="section-title">Why Woofer surfaced this pet</h2>
-                </div>
-                <div class="metric-strip">
-                    {% for reason in pet.why_shown %}
-                    {% with info=why_shown_copy|get_item:reason %}
-                    <span class="pill">{{ info.label|default:reason }}</span>
-                    {% endwith %}
-                    {% endfor %}
-                </div>
-            </section>
-            {% endif %}
         </section>
 
         <aside class="detail-aside">
@@ -200,7 +186,6 @@
                     </form>
                     {% endif %}
                     <a class="button" href="{% url 'pet_apply' pet.pet_id %}">Apply with Woofer</a>
-                    <a class="button secondary" href="{% url 'pass_pet' pet.pet_id %}?next={{ '/'|urlencode }}">Pass for now</a>
                 </div>
 
                 <p class="section-copy" style="margin: 0;">
@@ -276,7 +261,7 @@
         <p><strong>This pet isn't available in Woofer right now.</strong></p>
         <p class="muted">Try another pet in the feed while this listing catches up.</p>
         <div class="actions">
-            <a class="button secondary" href="/">Back to feed</a>
+                <a class="button secondary" href="/app/">Back to feed</a>
         </div>
     </section>
     {% endif %}

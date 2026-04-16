@@ -1,0 +1,13 @@
+.git
+.gitignore
+.venv
+**/.venv
+**/__pycache__
+**/*.pyc
+**/db.sqlite3
+backend/tmp
+web/staticfiles
+backend/staticfiles
+node_modules
+*.log
+.env

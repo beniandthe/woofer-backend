@@ -7,6 +7,8 @@ from adoption.services.field_normalizer_service import FieldNormalizerService
 from adoption.services.pet_enrichment_service import DEFAULT_FUN_TAGLINES
 from adoption.services.pet_taxonomy_presentation_service import PetTaxonomyPresentationService
 from adoption.services.provider_content_separation_service import ProviderContentSeparationService
+from adoption.services.ranking_reason_inference_service import RankingReasonInferenceService
+from adoption.services.sentence_extraction_service import SentenceExtractionService
 
 
 GENERIC_SUMMARY_PREFIXES = [
@@ -22,7 +24,7 @@ class PetDetailPresentationService:
     def build_for_pet(cls, pet) -> dict:
         separated = ProviderContentSeparationService.separate_description(pet.raw_description or "")
         pet_story_paragraphs = separated.pet_paragraphs
-        summary = cls._select_summary(pet.ai_description, pet_story_paragraphs)
+        summary = cls._select_summary(pet, pet.ai_description, pet_story_paragraphs)
         remaining_paragraphs = cls._drop_redundant_paragraphs(pet_story_paragraphs, summary)
 
         return {
@@ -35,17 +37,29 @@ class PetDetailPresentationService:
         }
 
     @classmethod
-    def _select_summary(cls, ai_description: str | None, description_paragraphs: list[str]) -> str:
+    def _select_summary(cls, pet, ai_description: str | None, description_paragraphs: list[str]) -> str:
         ai_description = FieldNormalizerService.normalize_short_text(ai_description or "")
         if ai_description and not cls._is_generic_summary(ai_description):
-            return ai_description
+            return RankingReasonInferenceService.blend_summary(
+                pet,
+                ai_description,
+                max_length=cls.MAX_SUMMARY_LEN,
+            )
 
         if description_paragraphs:
             first_paragraph = description_paragraphs[0]
-            sentence = cls._first_sentence(first_paragraph)
-            return shorten(sentence or first_paragraph, width=cls.MAX_SUMMARY_LEN, placeholder="...")
+            sentence = SentenceExtractionService.first_sentence(first_paragraph)
+            return RankingReasonInferenceService.blend_summary(
+                pet,
+                sentence or first_paragraph,
+                max_length=cls.MAX_SUMMARY_LEN,
+            )
 
-        return ai_description
+        return RankingReasonInferenceService.blend_summary(
+            pet,
+            ai_description,
+            max_length=cls.MAX_SUMMARY_LEN,
+        )
 
     @classmethod
     def _drop_redundant_paragraphs(cls, paragraphs: list[str], summary: str) -> list[str]:
@@ -57,7 +71,11 @@ class PetDetailPresentationService:
 
         for paragraph in paragraphs:
             paragraph_key = cls._comparison_key(paragraph)
-            if paragraph_key and (paragraph_key == summary_key or paragraph_key.startswith(summary_key)):
+            if paragraph_key and (
+                paragraph_key == summary_key
+                or paragraph_key.startswith(summary_key)
+                or summary_key.endswith(paragraph_key)
+            ):
                 continue
             remaining.append(paragraph)
 
@@ -103,11 +121,6 @@ class PetDetailPresentationService:
             secondary=getattr(pet, "breed_secondary", None),
             is_mixed=bool(getattr(pet, "is_mixed", False)),
         )
-
-    @staticmethod
-    def _first_sentence(paragraph: str) -> str:
-        parts = re.split(r"(?<=[.!?])\s+", paragraph.strip(), maxsplit=1)
-        return parts[0].strip() if parts else paragraph.strip()
 
     @staticmethod
     def _comparison_key(text: str) -> str:

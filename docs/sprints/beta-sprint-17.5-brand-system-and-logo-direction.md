@@ -28,7 +28,7 @@ Give Woofer a clear visual identity and brand foundation so the upcoming web ove
 - tests and smoke coverage to confirm the shell still behaves cleanly
 
 ## Implementation Notes
-- the first logo direction is a lowercase wordmark with two pawprint “o” shapes and a matching standalone paw mark
+- the settled logo direction is a lowercase wordmark with a larger navy paw followed by a smaller teal paw in place of the `oo`
 - the shell refresh is intentionally restrained so 17.6 still owns the deeper visual overhaul
 - brand expression currently lives in the top bar, typography, palette tokens, and shared documentation
 - the tone stays welcoming and premium without drifting into mascot-heavy or overly cute branding

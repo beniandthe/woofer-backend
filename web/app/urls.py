@@ -2,7 +2,12 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    path("", views.home, name="home"),
+    path("", views.landing, name="landing"),
+    path("login/", views.login_view, name="login"),
+    path("signup/", views.signup_view, name="signup"),
+    path("logout/", views.logout_view, name="logout"),
+    path("app/", views.home, name="home"),
+    path("app/feed/page/", views.home_feed_page, name="home_feed_page"),
     path("likes/", views.likes, name="likes"),
     path("pets/<uuid:pet_id>/like/", views.like_pet, name="like_pet"),
     path("pets/<uuid:pet_id>/unlike/", views.unlike_pet, name="unlike_pet"),
@@ -17,7 +22,6 @@ urlpatterns = [
         name="enrichment_review_action",
     ),
     path("compare/", views.compare_pets, name="compare_pets"),
-    path("pets/<uuid:pet_id>/pass/", views.pass_pet, name="pass_pet"),
     path("shortlist/", views.shortlist, name="shortlist"),
     path("interests/", views.interests, name="interests"),
     path("pets/<uuid:pet_id>/", views.pet_detail, name="pet_detail"),

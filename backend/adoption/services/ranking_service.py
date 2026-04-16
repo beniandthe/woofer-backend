@@ -13,14 +13,9 @@ BOOST_RETURNED = 0.25
 BOOST_PROFILE_ACTIVITY_MATCH = 0.10
 BOOST_PROFILE_HOME_MATCH = 0.08
 BOOST_PROFILE_EXPERIENCE_MATCH = 0.07
-BOOST_PASS_FEEDBACK_VISIBILITY = 0.08
-BOOST_PASS_FEEDBACK_DISTANCE_MATCH = 0.06
-BOOST_PASS_FEEDBACK_HOME_MATCH = 0.05
-BOOST_PASS_FEEDBACK_ACTIVITY_MATCH = 0.05
 
 # cap total boost influence so boosted pets don't permanently dominate
 MAX_TOTAL_BOOST = 0.40
-MAX_PASS_FEEDBACK_BOOST = 0.14
 
 # Feed diversity (deterministic) used by PetFeedService
 DIVERSITY_TARGET_BOOSTED_RATIO = 0.60
@@ -34,7 +29,6 @@ VISIBILITY_BOOST_REASONS = {
     "MEDICAL_BOOST",
     "OVERLOOKED_GROUP_BOOST",
     "RECENTLY_RETURNED_BOOST",
-    "PASS_FEEDBACK_VISIBILITY_BOOST",
 }
 
 
@@ -94,52 +88,6 @@ class RankingService:
         return boost, reasons
 
     @staticmethod
-    def _pass_feedback_boost(pet: Pet, profile: Optional[AdopterProfile]) -> Tuple[float, List[str]]:
-        """
-        Mission-aligned rerouting boost.
-        Repeated pass signals should not bury a pet globally; they should help route
-        that pet toward adopters whose profile looks more compatible with the mismatch pattern.
-        """
-        feedback = getattr(pet, "_woofer_pass_feedback", None) or {}
-        if not feedback:
-            return 0.0, []
-
-        total_feedback = sum(int(count) for count in feedback.values())
-        if total_feedback < 2:
-            return 0.0, []
-
-        boost = 0.0
-        reasons: List[str] = []
-
-        circumstantial_passes = int(feedback.get("TOO_FAR", 0)) + int(feedback.get("NOT_RIGHT_NOW", 0))
-        if circumstantial_passes >= 2:
-            boost += BOOST_PASS_FEEDBACK_VISIBILITY
-            reasons.append("PASS_FEEDBACK_VISIBILITY_BOOST")
-
-        if profile is None:
-            return min(boost, MAX_PASS_FEEDBACK_BOOST), reasons
-
-        if profile.home_postal_code and int(feedback.get("TOO_FAR", 0)) >= 2:
-            boost += BOOST_PASS_FEEDBACK_DISTANCE_MATCH
-            reasons.append("PASS_FEEDBACK_DISTANCE_MATCH")
-
-        if profile.home_type == AdopterProfile.HomeType.HOUSE and int(feedback.get("TOO_BIG", 0)) >= 2:
-            boost += BOOST_PASS_FEEDBACK_HOME_MATCH
-            reasons.append("PASS_FEEDBACK_HOME_MATCH")
-
-        energy_mismatch_count = int(feedback.get("TOO_HIGH_ENERGY", 0)) + int(feedback.get("TOO_YOUNG", 0))
-        if profile.activity_level == AdopterProfile.ActivityLevel.HIGH and energy_mismatch_count >= 2:
-            boost += BOOST_PASS_FEEDBACK_ACTIVITY_MATCH
-            reasons.append("PASS_FEEDBACK_ACTIVITY_MATCH")
-
-        if boost > MAX_PASS_FEEDBACK_BOOST:
-            boost = MAX_PASS_FEEDBACK_BOOST
-
-        return boost, reasons
-
-
-
-    @staticmethod
     def score_pet(pet: Pet, profile: Optional[AdopterProfile] = None) -> Tuple[float, List[str]]:
 
         score = RankingService._recency_score(pet.listed_at)
@@ -173,10 +121,6 @@ class RankingService:
             p_boost, p_reasons = RankingService._profile_boost(pet, profile)
             score += p_boost
             reasons.extend(p_reasons)
-
-        pass_feedback_boost, pass_feedback_reasons = RankingService._pass_feedback_boost(pet, profile)
-        score += pass_feedback_boost
-        reasons.extend(pass_feedback_reasons)
 
         # cap total boost
         if total_boost > MAX_TOTAL_BOOST:

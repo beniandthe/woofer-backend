@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Ethical pet adoption{% endblock %}
+
+{% block content %}
+{% if request.GET.msg == "signed_out" %}
+<div class="notice"><strong>Signed out.</strong> Your Woofer account is still here whenever you want to pick the search back up.</div>
+{% endif %}
+
+<section class="landing-hero">
+    <div class="landing-hero__copy">
+        <p class="eyebrow">Ethical pet adoption</p>
+        <h1 class="page-title">Find the right pet with a calmer, kinder adoption flow.</h1>
+        <p class="page-subtitle">
+            Woofer helps people discover real adoptable pets, keep favorites close, and apply with more confidence,
+            while still making sure pets who need visibility do not disappear in the shuffle.
+        </p>
+        <div class="landing-hero__actions">
+            <a class="button" href="/signup/">Create account</a>
+            <a class="button secondary" href="/login/">Sign in</a>
+            {% if can_open_app %}
+            <a class="button secondary" href="/app/">Open local app</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="landing-hero__notes">
+        <p class="landing-note"><strong>Browse intentionally.</strong> A lighter feed makes room for better decisions.</p>
+        <p class="landing-note"><strong>Keep momentum.</strong> Likes, applications, and follow-up stay easy to revisit.</p>
+        <p class="landing-note"><strong>Stay fair to pets.</strong> Woofer is built to surface great pets without burying the ones still waiting.</p>
+    </div>
+</section>
+{% endblock %}

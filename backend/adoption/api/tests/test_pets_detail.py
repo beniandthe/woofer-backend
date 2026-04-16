@@ -69,7 +69,10 @@ class PetDetailTests(TestCase):
         self.assertTrue(data["adoption"]["common_application_accepted"])
         self.assertIn("why_shown", data)
         self.assertIn("LONG_STAY_BOOST", data["why_shown"])
-        self.assertEqual(data["display"]["summary"], "Champion is a calm companion who loves quiet walks.")
+        self.assertEqual(
+            data["display"]["summary"],
+            "Still waiting for the right home. Champion is a calm companion who loves quiet walks.",
+        )
         self.assertIsNone(data["ai_enrichment"])
         self.assertEqual(data["display"]["breed_label"], "German Shepherd")
         self.assertEqual(data["display"]["description_paragraphs"], [])

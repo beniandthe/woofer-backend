@@ -1,6 +1,13 @@
-import requests
 from typing import Any, Dict, Optional
+
+import requests
 from django.conf import settings
+
+
+BACKEND_SESSION_COOKIE_KEY = "woofer_backend_sessionid"
+BACKEND_CSRF_COOKIE_KEY = "woofer_backend_csrftoken"
+BACKEND_ACCOUNT_KEY = "woofer_backend_account"
+
 
 class WooferAPIError(Exception):
     def __init__(self, status_code: int, payload: Any):
@@ -14,14 +21,78 @@ def _base_url() -> str:
     return base.rstrip("/")
 
 
-def _headers(token: Optional[str] = None) -> Dict[str, str]:
-    h: Dict[str, str] = {"Accept": "application/json"}
-    dev_user = getattr(settings, "WOOFER_DEV_USER", None)
-    if dev_user:
-        h["X-Woofer-Dev-User"] = dev_user
+def has_backend_session(request) -> bool:
+    if request is None:
+        return False
+    return bool(request.session.get(BACKEND_SESSION_COOKIE_KEY))
+
+
+def backend_access_available(request) -> bool:
+    return has_backend_session(request) or bool(getattr(settings, "WOOFER_DEV_USER", ""))
+
+
+def get_backend_account(request) -> Optional[Dict[str, Any]]:
+    if request is None:
+        return None
+    account = request.session.get(BACKEND_ACCOUNT_KEY)
+    if isinstance(account, dict):
+        return account
+    return None
+
+
+def clear_backend_auth(request) -> None:
+    if request is None:
+        return
+
+    for key in (BACKEND_SESSION_COOKIE_KEY, BACKEND_CSRF_COOKIE_KEY, BACKEND_ACCOUNT_KEY):
+        request.session.pop(key, None)
+    request.session.modified = True
+
+
+def _headers(*, token: Optional[str] = None, csrf_token: Optional[str] = None, include_dev_auth: bool = True) -> Dict[str, str]:
+    headers: Dict[str, str] = {"Accept": "application/json"}
+    dev_user = getattr(settings, "WOOFER_DEV_USER", "")
+    if include_dev_auth and dev_user:
+        headers["X-Woofer-Dev-User"] = dev_user
     if token:
-        h["Authorization"] = f"Bearer {token}"
-    return h
+        headers["Authorization"] = f"Bearer {token}"
+    if csrf_token:
+        headers["X-CSRFToken"] = csrf_token
+    return headers
+
+
+def _cookies(request) -> Optional[Dict[str, str]]:
+    if request is None:
+        return None
+
+    cookies: Dict[str, str] = {}
+    sessionid = request.session.get(BACKEND_SESSION_COOKIE_KEY)
+    csrftoken = request.session.get(BACKEND_CSRF_COOKIE_KEY)
+
+    if sessionid:
+        cookies["sessionid"] = sessionid
+    if csrftoken:
+        cookies["csrftoken"] = csrftoken
+
+    return cookies or None
+
+
+def _capture_backend_auth(request, response: requests.Response, *, account: Optional[Dict[str, Any]] = None) -> None:
+    if request is None:
+        return
+
+    sessionid = response.cookies.get("sessionid")
+    csrftoken = response.cookies.get("csrftoken")
+
+    if sessionid:
+        request.session[BACKEND_SESSION_COOKIE_KEY] = sessionid
+    if csrftoken:
+        request.session[BACKEND_CSRF_COOKIE_KEY] = csrftoken
+    if account is not None:
+        request.session[BACKEND_ACCOUNT_KEY] = account
+
+    if sessionid or csrftoken or account is not None:
+        request.session.modified = True
 
 
 def _backend_unreachable_payload(*, url: str, exc: Exception) -> Dict[str, Any]:
@@ -54,77 +125,109 @@ def _non_json_payload(*, text: str) -> Dict[str, Any]:
     }
 
 
-def api_get(path: str, token: Optional[str] = None, params: Optional[Any] = None) -> Dict[str, Any]:
+def _request(
+    method: str,
+    path: str,
+    *,
+    request=None,
+    token: Optional[str] = None,
+    params: Optional[Any] = None,
+    json_body: Optional[dict] = None,
+    include_dev_auth: bool = True,
+) -> tuple[requests.Response, Dict[str, Any]]:
     url = f"{_base_url()}{path}"
-    try:
-        resp = requests.get(url, headers=_headers(token), params=params, timeout=10)
-    except requests.RequestException as e:
-        raise WooferAPIError(502, _backend_unreachable_payload(url=url, exc=e))
+    csrf_token = None
+    if method.upper() in {"POST", "PUT", "PATCH", "DELETE"} and request is not None:
+        csrf_token = request.session.get(BACKEND_CSRF_COOKIE_KEY)
+
+    effective_include_dev_auth = include_dev_auth and not has_backend_session(request)
 
     try:
-        payload: Any = resp.json()
+        response = requests.request(
+            method=method.upper(),
+            url=url,
+            headers=_headers(
+                token=token,
+                csrf_token=csrf_token,
+                include_dev_auth=effective_include_dev_auth,
+            ),
+            cookies=_cookies(request),
+            params=params,
+            json=json_body,
+            timeout=10,
+        )
+    except requests.RequestException as exc:
+        raise WooferAPIError(502, _backend_unreachable_payload(url=url, exc=exc))
+
+    try:
+        payload: Any = response.json()
     except Exception:
-        payload = _non_json_payload(text=resp.text)
+        payload = _non_json_payload(text=response.text)
 
-    if resp.status_code >= 400 or (isinstance(payload, dict) and payload.get("ok") is False):
-        raise WooferAPIError(resp.status_code, payload)
+    if request is not None:
+        data = payload.get("data", {}) if isinstance(payload, dict) else {}
+        account = data.get("user") if isinstance(data, dict) else None
+        _capture_backend_auth(request, response, account=account if isinstance(account, dict) else None)
 
-    return payload  # expected envelope dict
+    if response.status_code >= 400 or (isinstance(payload, dict) and payload.get("ok") is False):
+        raise WooferAPIError(response.status_code, payload)
 
-
-def api_post(path: str, body: dict, token: Optional[str] = None) -> Dict[str, Any]:
-    url = f"{_base_url()}{path}"
-    try:
-        resp = requests.post(url, headers=_headers(token), json=body, timeout=10)
-    except requests.RequestException as e:
-        raise WooferAPIError(502, _backend_unreachable_payload(url=url, exc=e))
-
-    try:
-        payload: Any = resp.json()
-    except Exception:
-        payload = _non_json_payload(text=resp.text)
-
-    if resp.status_code >= 400 or (isinstance(payload, dict) and payload.get("ok") is False):
-        raise WooferAPIError(resp.status_code, payload)
-
-    return payload  # expected envelope dict
+    return response, payload
 
 
-def api_put(path: str, json_body: dict, token: Optional[str] = None) -> Dict[str, Any]:
-    url = f"{_base_url()}{path}"
-    try:
-        resp = requests.put(url, headers=_headers(token), json=json_body, timeout=10)
-    except requests.RequestException as e:
-        raise WooferAPIError(502, _backend_unreachable_payload(url=url, exc=e))
-
-    try:
-        payload: Any = resp.json()
-    except Exception:
-        payload = _non_json_payload(text=resp.text)
-
-    # match GET/POST behavior envelope aware
-    if resp.status_code >= 400 or (isinstance(payload, dict) and payload.get("ok") is False):
-        raise WooferAPIError(resp.status_code, payload)
-
-    return payload  # expected envelope dict
-
-
-def api_delete(path: str, token: Optional[str] = None) -> Dict[str, Any]:
-    url = f"{_base_url()}{path}"
-    try:
-        resp = requests.delete(url, headers=_headers(token), timeout=10)
-    except requests.RequestException as e:
-        raise WooferAPIError(502, _backend_unreachable_payload(url=url, exc=e))
-
-    try:
-        payload: Any = resp.json()
-    except Exception:
-        payload = _non_json_payload(text=resp.text)
-
-    if resp.status_code >= 400 or (isinstance(payload, dict) and payload.get("ok") is False):
-        raise WooferAPIError(resp.status_code, payload)
-
+def api_get(path: str, *, request=None, token: Optional[str] = None, params: Optional[Any] = None) -> Dict[str, Any]:
+    _, payload = _request("GET", path, request=request, token=token, params=params)
     return payload
 
-	
 
+def api_post(path: str, body: dict, *, request=None, token: Optional[str] = None) -> Dict[str, Any]:
+    _, payload = _request("POST", path, request=request, token=token, json_body=body)
+    return payload
+
+
+def api_put(path: str, json_body: dict, *, request=None, token: Optional[str] = None) -> Dict[str, Any]:
+    _, payload = _request("PUT", path, request=request, token=token, json_body=json_body)
+    return payload
+
+
+def api_delete(path: str, *, request=None, token: Optional[str] = None) -> Dict[str, Any]:
+    _, payload = _request("DELETE", path, request=request, token=token)
+    return payload
+
+
+def api_login(request, *, email: str, password: str) -> Dict[str, Any]:
+    clear_backend_auth(request)
+    _, payload = _request(
+        "POST",
+        "/api/v1/auth/login",
+        request=request,
+        json_body={"email": email, "password": password},
+        include_dev_auth=False,
+    )
+    return payload
+
+
+def api_signup(request, *, first_name: str, email: str, password: str) -> Dict[str, Any]:
+    clear_backend_auth(request)
+    _, payload = _request(
+        "POST",
+        "/api/v1/auth/signup",
+        request=request,
+        json_body={"first_name": first_name, "email": email, "password": password},
+        include_dev_auth=False,
+    )
+    return payload
+
+
+def api_logout(request) -> Dict[str, Any]:
+    try:
+        _, payload = _request(
+            "POST",
+            "/api/v1/auth/logout",
+            request=request,
+            json_body={},
+            include_dev_auth=False,
+        )
+    finally:
+        clear_backend_auth(request)
+    return payload

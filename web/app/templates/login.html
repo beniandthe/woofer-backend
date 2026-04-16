@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Sign in{% endblock %}
+
+{% block content %}
+<section class="auth-shell">
+    <div class="auth-shell__intro">
+        <p class="eyebrow">Welcome back</p>
+        <h1 class="page-title">Sign in to keep your Woofer progress close.</h1>
+        <p class="page-subtitle">
+            Pick up your feed, likes, and applications right where you left them.
+        </p>
+    </div>
+
+    <form method="post" class="auth-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_target }}" />
+
+        {% if error_message %}
+        <div class="notice notice--error">{{ error_message }}</div>
+        {% endif %}
+
+        <label class="field">
+            <span>Email</span>
+            <input type="email" name="email" value="{{ email }}" autocomplete="email" required />
+        </label>
+
+        <label class="field">
+            <span>Password</span>
+            <input type="password" name="password" autocomplete="current-password" required />
+        </label>
+
+        <div class="auth-form__actions">
+            <button type="submit">Sign in</button>
+            <a class="button secondary" href="/signup/">Create account</a>
+        </div>
+    </form>
+</section>
+{% endblock %}
