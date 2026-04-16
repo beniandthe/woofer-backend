@@ -331,6 +331,65 @@ class PetAIEnrichment(models.Model):
         return f"{self.pet.name} AI enrichment"
 
 
+class PetPhotoIntelligence(models.Model):
+    class Provider(models.TextChoices):
+        OPENAI = "OPENAI"
+
+    class GenerationStatus(models.TextChoices):
+        PENDING = "PENDING"
+        GENERATED = "GENERATED"
+        FAILED = "FAILED"
+
+    class ReviewStatus(models.TextChoices):
+        PENDING = "PENDING"
+        APPROVED = "APPROVED"
+        REJECTED = "REJECTED"
+
+    pet = models.OneToOneField(
+        Pet,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="photo_intelligence",
+    )
+    provider = models.CharField(
+        max_length=16,
+        choices=Provider.choices,
+        default=Provider.OPENAI,
+    )
+    model_name = models.CharField(max_length=64, blank=True, default="")
+    prompt_version = models.CharField(max_length=32, blank=True, default="")
+    source_hash = models.CharField(max_length=64, blank=True, default="")
+    generation_status = models.CharField(
+        max_length=16,
+        choices=GenerationStatus.choices,
+        default=GenerationStatus.PENDING,
+    )
+    review_status = models.CharField(
+        max_length=16,
+        choices=ReviewStatus.choices,
+        default=ReviewStatus.PENDING,
+    )
+    image_count = models.PositiveSmallIntegerField(default=0)
+    recommended_cover_index = models.PositiveSmallIntegerField(null=True, blank=True)
+    photo_reviews = models.JSONField(default=list, blank=True)
+    input_snapshot = models.JSONField(default=dict, blank=True)
+    output_payload = models.JSONField(default=dict, blank=True)
+    error_message = models.CharField(max_length=255, blank=True, default="")
+    generated_at = models.DateTimeField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["generation_status"]),
+            models.Index(fields=["review_status"]),
+            models.Index(fields=["generated_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.pet.name} photo intelligence"
+
+
 class ProviderPetListing(models.Model):
     listing_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     source = models.CharField(max_length=50)
