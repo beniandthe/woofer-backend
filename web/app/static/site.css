@@ -1,21 +1,31 @@
 :root {
-    --bg: #f6f1ea;
-    --bg-soft: #fcf8f2;
-    --surface: #fffdf9;
-    --surface-warm: #fff6ea;
-    --line: #ded2c2;
-    --line-strong: #cfbea9;
-    --text: #1f2933;
-    --muted: #5b6773;
-    --accent: #c2410c;
-    --accent-deep: #9a3412;
-    --accent-soft: #fff1df;
-    --accent-line: #f2b56d;
+    --font-ui: "Manrope", "Segoe UI", system-ui, sans-serif;
+    --font-brand: "Nunito Sans", "Manrope", "Segoe UI", system-ui, sans-serif;
+    --font-display: "Nunito Sans", "Manrope", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Manrope", "Segoe UI", system-ui, sans-serif;
+    --step--1: 0.875rem;
+    --step-0: 1rem;
+    --step-1: 1.125rem;
+    --step-2: 1.35rem;
+    --step-3: clamp(1.9rem, 3.6vw, 2.85rem);
+    --measure-copy: 66ch;
+    --bg: #f6fafc;
+    --bg-soft: #fbfeff;
+    --surface: #ffffff;
+    --surface-warm: #f3fbfb;
+    --line: #d5e0e8;
+    --line-strong: #bfd0dc;
+    --text: #1e416c;
+    --muted: #5b7692;
+    --accent: #4dc7c7;
+    --accent-deep: #1e416c;
+    --accent-soft: #e8f8f8;
+    --accent-line: #9cdede;
     --info-soft: #eef4ff;
     --info-line: #a7c6f7;
     --danger-soft: #fff0ed;
     --danger-line: #f0b1a6;
-    --shadow: 0 12px 32px rgba(31, 41, 51, 0.06);
+    --shadow: 0 14px 40px rgba(30, 65, 108, 0.08);
 }
 
 * {
@@ -30,8 +40,29 @@ body {
     margin: 0;
     background: var(--bg);
     color: var(--text);
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    line-height: 1.55;
+    font-family: var(--font-body);
+    font-size: var(--step-0);
+    line-height: 1.62;
+    text-rendering: optimizeLegibility;
+}
+
+p,
+li,
+input,
+select,
+textarea,
+button {
+    font-size: var(--step-0);
+}
+
+h1,
+h2,
+h3,
+h4,
+.page-title,
+.section-title {
+    font-family: var(--font-display);
+    font-weight: 800;
 }
 
 a {
@@ -47,8 +78,9 @@ img {
     top: 0;
     z-index: 20;
     backdrop-filter: blur(14px);
-    background: rgba(246, 241, 234, 0.92);
-    border-bottom: 1px solid rgba(222, 210, 194, 0.9);
+    background:
+        linear-gradient(180deg, rgba(252, 254, 255, 0.94) 0%, rgba(246, 250, 252, 0.92) 100%);
+    border-bottom: 1px solid rgba(213, 224, 232, 0.92);
 }
 
 .app-shell__inner {
@@ -65,11 +97,54 @@ img {
 }
 
 .brand {
+    display: inline-flex;
+    align-items: center;
     color: var(--text);
     text-decoration: none;
-    font-size: 1.3rem;
-    font-weight: 700;
-    letter-spacing: -0.03em;
+}
+
+.brand__lockup {
+    display: grid;
+    gap: 2px;
+}
+
+.brand__wordmark {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-brand);
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.08em;
+    line-height: 0.92;
+    color: var(--accent-deep);
+}
+
+.brand__tagline {
+    font-family: var(--font-ui);
+    color: var(--muted);
+    font-size: var(--step--1);
+    letter-spacing: 0.08em;
+    text-transform: lowercase;
+}
+
+.brand__letters {
+    display: inline-block;
+}
+
+.brand__paw {
+    width: 1.02em;
+    height: 1.02em;
+    margin: 0 -0.02em;
+    flex: 0 0 auto;
+    transform-origin: center;
+}
+
+.brand__paw--left {
+    transform: rotate(-7deg);
+}
+
+.brand__paw--right {
+    transform: rotate(7deg);
 }
 
 .topnav {
@@ -82,12 +157,15 @@ img {
 .nav-link {
     display: inline-flex;
     align-items: center;
-    padding: 8px 12px;
+    padding: 8px 14px;
     border-radius: 999px;
     border: 1px solid transparent;
     color: var(--muted);
     text-decoration: none;
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    font-family: var(--font-ui);
+    font-weight: 700;
+    letter-spacing: -0.01em;
 }
 
 .nav-link:hover,
@@ -115,13 +193,17 @@ img {
     padding: 24px;
     border: 1px solid var(--accent-line);
     border-radius: 24px;
-    background: linear-gradient(135deg, #fff8ee 0%, #fdeecd 100%);
+    background:
+        radial-gradient(circle at top right, rgba(77, 199, 199, 0.16), transparent 30%),
+        linear-gradient(135deg, #ffffff 0%, #eefbfb 100%);
     box-shadow: var(--shadow);
 }
 
 .eyebrow {
     margin: 0;
     font-size: 0.78rem;
+    font-family: var(--font-ui);
+    font-weight: 800;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--accent-deep);
@@ -129,15 +211,17 @@ img {
 
 .page-title {
     margin: 0;
-    font-size: clamp(2rem, 4vw, 3rem);
-    line-height: 1.05;
+    font-size: var(--step-3);
+    line-height: 1.04;
     letter-spacing: -0.04em;
 }
 
 .page-subtitle {
     margin: 0;
-    max-width: 62ch;
+    max-width: var(--measure-copy);
     color: var(--muted);
+    font-size: var(--step-1);
+    line-height: 1.58;
 }
 
 .panel {
@@ -399,11 +483,12 @@ img {
 
 .muted {
     color: var(--muted);
+    font-size: var(--step--1);
 }
 
 .meta-line {
     color: var(--muted);
-    font-size: 0.95rem;
+    font-size: var(--step--1);
 }
 
 .notice {
@@ -474,6 +559,8 @@ button,
     color: #fff;
     text-decoration: none;
     font: inherit;
+    font-family: var(--font-ui);
+    font-weight: 700;
     cursor: pointer;
 }
 
@@ -508,26 +595,30 @@ button.secondary:hover,
 
 .section-title {
     margin: 0;
-    font-size: 1.2rem;
+    font-size: var(--step-2);
     letter-spacing: -0.02em;
+    line-height: 1.2;
 }
 
 .section-copy {
     margin: 6px 0 0 0;
     color: var(--muted);
+    max-width: var(--measure-copy);
 }
 
 .lead-copy {
     margin: 0;
     color: var(--text);
-    font-size: 1.05rem;
-    line-height: 1.7;
+    max-width: var(--measure-copy);
+    font-size: var(--step-1);
+    line-height: 1.68;
 }
 
 .detail-paragraph {
     margin: 0;
     color: var(--muted);
-    line-height: 1.7;
+    max-width: var(--measure-copy);
+    line-height: 1.68;
 }
 
 .detail-bullets {
@@ -536,6 +627,7 @@ button.secondary:hover,
     display: grid;
     gap: 10px;
     color: var(--muted);
+    max-width: var(--measure-copy);
 }
 
 .detail-bullets--compact {
@@ -550,6 +642,8 @@ button.secondary:hover,
 .detail-bullet-label {
     color: var(--muted);
     font-size: 0.82rem;
+    font-family: var(--font-ui);
+    font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     margin-right: 0.45rem;
@@ -610,6 +704,21 @@ textarea {
     background: #fffefb;
     color: var(--text);
     font: inherit;
+}
+
+label {
+    display: grid;
+    gap: 8px;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: var(--step--1);
+    font-weight: 700;
+}
+
+.checkbox-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
 }
 
 textarea {
@@ -687,6 +796,10 @@ hr.section-divider {
     .card {
         padding: 16px;
         border-radius: 18px;
+    }
+
+    .brand__tagline {
+        display: none;
     }
 
     .gallery-thumb {

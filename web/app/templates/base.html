@@ -5,13 +5,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}Woofer{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Nunito+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'site.css' %}" />
     {% block extra_head %}{% endblock %}
 </head>
 <body>
     <header class="app-shell__topbar">
         <div class="app-shell__inner topbar-row">
-            <a class="brand" href="/">Woofer</a>
+            <a class="brand" href="/" aria-label="Woofer home">
+                <span class="brand__lockup">
+                    <span class="brand__wordmark" aria-label="Woofer">
+                        <span class="brand__letters">w</span>
+                        <img class="brand__paw brand__paw--left" src="{% static 'woofer-mark.svg' %}" alt="" />
+                        <img class="brand__paw brand__paw--right" src="{% static 'woofer-mark.svg' %}" alt="" />
+                        <span class="brand__letters">fer</span>
+                    </span>
+                    <span class="brand__tagline">ethical pet adoption</span>
+                </span>
+            </a>
             <nav class="topnav" aria-label="Primary">
                 <a class="nav-link {% if request.path == '/' or request.path|starts_with:'/pets/' %}is-active{% endif %}" href="/">Home</a>
                 <a class="nav-link {% if request.path|starts_with:'/likes/' or request.path|starts_with:'/shortlist/' or request.path|starts_with:'/compare/' or request.path|starts_with:'/interests/' %}is-active{% endif %}" href="/likes/">Likes</a>

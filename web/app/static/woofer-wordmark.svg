@@ -1,0 +1,23 @@
+<svg width="620" height="160" viewBox="0 0 620 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-labelledby="title desc" role="img">
+  <title id="title">Woofer wordmark</title>
+  <desc id="desc">The Woofer logo wordmark with two teal pawprint letters standing in for the two o's.</desc>
+  <rect width="620" height="160" fill="white"/>
+  <g fill="#1E416C">
+    <text x="40" y="104" font-family="'Nunito Sans', Manrope, 'Segoe UI', sans-serif" font-size="86" font-weight="800" letter-spacing="-7">w</text>
+    <text x="304" y="104" font-family="'Nunito Sans', Manrope, 'Segoe UI', sans-serif" font-size="86" font-weight="800" letter-spacing="-7">fer</text>
+  </g>
+  <g transform="translate(133 29) rotate(-7 32 32)">
+    <circle cx="18" cy="16" r="7" fill="#4DC7C7"/>
+    <circle cx="31" cy="11" r="7" fill="#4DC7C7"/>
+    <circle cx="46" cy="16" r="7" fill="#4DC7C7"/>
+    <circle cx="56" cy="28" r="6" fill="#4DC7C7"/>
+    <path d="M32.3916 24.5C41.2905 24.5 48.5 31.6402 48.5 40.4461C48.5 49.2521 41.2905 56.3923 32.3916 56.3923C23.4926 56.3923 16.2832 49.2521 16.2832 40.4461C16.2832 31.6402 23.4926 24.5 32.3916 24.5Z" fill="#4DC7C7"/>
+  </g>
+  <g transform="translate(198 29) rotate(7 32 32)">
+    <circle cx="18" cy="16" r="7" fill="#4DC7C7"/>
+    <circle cx="31" cy="11" r="7" fill="#4DC7C7"/>
+    <circle cx="46" cy="16" r="7" fill="#4DC7C7"/>
+    <circle cx="56" cy="28" r="6" fill="#4DC7C7"/>
+    <path d="M32.3916 24.5C41.2905 24.5 48.5 31.6402 48.5 40.4461C48.5 49.2521 41.2905 56.3923 32.3916 56.3923C23.4926 56.3923 16.2832 49.2521 16.2832 40.4461C16.2832 31.6402 23.4926 24.5 32.3916 24.5Z" fill="#4DC7C7"/>
+  </g>
+</svg>
