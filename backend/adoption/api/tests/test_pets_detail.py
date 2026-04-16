@@ -8,6 +8,7 @@ from adoption.api.serializers.pets_detail import PetDetailSerializer
 from adoption.models import Organization, Pet, PetAIEnrichment
 from django.utils import timezone
 from adoption.models import RiskClassification
+from adoption.services.pet_ai_enrichment_service import PetAIEnrichmentService
 import uuid
 
 class PetDetailTests(TestCase):
@@ -162,7 +163,7 @@ class PetDetailTests(TestCase):
             provider=PetAIEnrichment.Provider.OPENAI,
             model_name="gpt-5.4-mini",
             prompt_version="beta-17.2-v1",
-            source_hash="abc123",
+            source_hash=PetAIEnrichmentService.source_hash_for_pet(self.pet),
             generation_status=PetAIEnrichment.GenerationStatus.GENERATED,
             review_status=PetAIEnrichment.ReviewStatus.APPROVED,
             summary="Champion seems calm and steady from the rescue's notes.",
@@ -181,3 +182,27 @@ class PetDetailTests(TestCase):
             payload["data"]["ai_enrichment"]["fit_signals"],
             [{"label": "Quiet routine", "kind": "strength"}],
         )
+
+    @override_settings(WOOFER_AI_PUBLIC_READ_ENABLED=True)
+    def test_detail_hides_stale_ai_enrichment_even_when_approved(self):
+        PetAIEnrichment.objects.create(
+            pet=self.pet,
+            provider=PetAIEnrichment.Provider.OPENAI,
+            model_name="gpt-5.4-mini",
+            prompt_version="beta-17.2-v1",
+            source_hash="abc123",
+            generation_status=PetAIEnrichment.GenerationStatus.GENERATED,
+            review_status=PetAIEnrichment.ReviewStatus.APPROVED,
+            summary="Champion seems calm and steady from the rescue's notes.",
+            fit_signals=[{"label": "Quiet routine", "kind": "strength"}],
+            generated_at=timezone.now(),
+        )
+
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.get(f"/api/v1/pets/{self.pet.pet_id}")
+        self.assertEqual(resp.status_code, 200)
+
+        payload = json.loads(resp.content.decode("utf-8"))
+        self.assertIsNone(payload["data"]["ai_enrichment"])

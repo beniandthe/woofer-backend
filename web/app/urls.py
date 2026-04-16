@@ -10,6 +10,12 @@ urlpatterns = [
     path("profile/", views.profile, name="profile"),
     path("applications/", views.applications, name="applications"),
     path("review/listings/", views.listing_review, name="listing_review"),
+    path("review/enrichment/", views.enrichment_review, name="enrichment_review"),
+    path(
+        "review/enrichment/<str:asset_type>/<uuid:pet_id>/<str:action>/",
+        views.enrichment_review_action,
+        name="enrichment_review_action",
+    ),
     path("compare/", views.compare_pets, name="compare_pets"),
     path("pets/<uuid:pet_id>/pass/", views.pass_pet, name="pass_pet"),
     path("shortlist/", views.shortlist, name="shortlist"),

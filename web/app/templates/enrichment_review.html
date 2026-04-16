@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% load woofer_extras %}
+
+{% block title %}Woofer - Enrichment Review{% endblock %}
+
+{% block content %}
+    <section class="page-hero">
+        <p class="eyebrow">Internal Review</p>
+        <div class="toolbar">
+            <div>
+                <h1 class="page-title">Enrichment Review</h1>
+                <p class="page-subtitle">
+                    Review AI-generated text and photo intelligence before it becomes part of Woofer's trusted layer.
+                </p>
+            </div>
+            <div class="toolbar">
+                <a class="button secondary" href="/review/listings/">Listing review</a>
+            </div>
+        </div>
+        <div class="metric-strip">
+            <span class="metric-chip"><strong>{{ summary.total_count|default:0 }}</strong> tracked</span>
+            <span class="metric-chip"><strong>{{ summary.pending_count|default:0 }}</strong> pending</span>
+            <span class="metric-chip"><strong>{{ summary.stale_count|default:0 }}</strong> stale</span>
+            <span class="metric-chip"><strong>{{ summary.failed_count|default:0 }}</strong> failed</span>
+        </div>
+    </section>
+
+    {% if msg == "approved" %}
+    <section class="panel panel--soft">
+        <p style="margin: 0;"><strong>Review updated.</strong> That enrichment is now approved.</p>
+    </section>
+    {% elif msg == "rejected" %}
+    <section class="panel panel--soft">
+        <p style="margin: 0;"><strong>Review updated.</strong> That enrichment is now rejected.</p>
+    </section>
+    {% endif %}
+
+    <section class="panel stack">
+        <div>
+            <h2 class="section-title">Filter the queue</h2>
+            <p class="section-copy">Use this internal view to check what still needs a review pass and what has gone stale since the last generation.</p>
+        </div>
+        <form method="get" class="field-grid">
+            <label>
+                Asset type
+                <select name="asset_type">
+                    {% for option in asset_options %}
+                    <option value="{{ option.value }}" {% if filters.asset_type == option.value %}selected{% endif %}>{{ option.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>
+                Review status
+                <select name="review_status">
+                    {% for option in review_status_options %}
+                    <option value="{{ option.value }}" {% if filters.review_status == option.value %}selected{% endif %}>{{ option.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>
+                Generation status
+                <select name="generation_status">
+                    {% for option in generation_status_options %}
+                    <option value="{{ option.value }}" {% if filters.generation_status == option.value %}selected{% endif %}>{{ option.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="checkbox-row">
+                <input type="checkbox" name="stale_only" value="1" {% if filters.stale_only %}checked{% endif %}>
+                Show only stale enrichment
+            </label>
+            <div class="toolbar">
+                <button type="submit">Apply filters</button>
+                <a class="button secondary" href="/review/enrichment/">Reset</a>
+            </div>
+        </form>
+    </section>
+
+    <section class="panel stack">
+        <div>
+            <h2 class="section-title">Queue</h2>
+            <p class="section-copy">Approved enrichment can be trusted. Stale enrichment needs a fresh generation before approval.</p>
+        </div>
+
+        {% if items %}
+        <ul class="list-reset stack">
+            {% for item in items %}
+            <li class="panel panel--soft panel--quiet stack">
+                <div class="toolbar">
+                    <div>
+                        <h3 class="section-title" style="margin-bottom: 4px;">{{ item.pet_name }}</h3>
+                        <p class="section-copy">
+                            {{ item.asset_type|enum_label }}{% if item.organization_name %} · {{ item.organization_name }}{% endif %}
+                        </p>
+                    </div>
+                    <div class="metric-strip">
+                        <span class="pill">{{ item.review_status|enum_label }}</span>
+                        <span class="pill">{{ item.generation_status|enum_label }}</span>
+                        {% if item.is_stale %}
+                        <span class="pill">Stale</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if item.asset_type == "TEXT" %}
+                <div class="stack" style="gap: 10px;">
+                    <p style="margin: 0;">{{ item.preview.summary|default:"No summary preview available." }}</p>
+                    {% if item.preview.fit_signals %}
+                    <ul class="detail-bullets">
+                        {% for signal in item.preview.fit_signals %}
+                        <li>{{ signal.label }}{% if signal.kind %} · {{ signal.kind|enum_label }}{% endif %}</li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% else %}
+                <div class="stack" style="gap: 10px;">
+                    <p style="margin: 0;">
+                        {{ item.preview.image_count }} reviewed photo{% if item.preview.image_count != 1 %}s{% endif %}
+                        {% if item.preview.recommended_cover_index or item.preview.recommended_cover_index == 0 %}
+                        · Cover candidate {{ item.preview.recommended_cover_index|add:1 }}
+                        {% endif %}
+                    </p>
+                    {% if item.preview.photo_reviews %}
+                    <ul class="detail-bullets">
+                        {% for review in item.preview.photo_reviews|slice:":3" %}
+                        <li>
+                            Photo {{ review.index|add:1 }}: {{ review.caption }}
+                            {% if review.quality_flags %}
+                            · {{ review.quality_flags|join:", " }}
+                            {% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if item.error_message %}
+                <p class="muted" style="margin: 0;">{{ item.error_message }}</p>
+                {% endif %}
+
+                <div class="review-meta">
+                    {% if item.generated_at %}<span class="muted">Generated {{ item.generated_at|date:"Y-m-d H:i" }}</span>{% endif %}
+                    {% if item.reviewed_at %}<span class="muted">Reviewed {{ item.reviewed_at|date:"Y-m-d H:i" }}</span>{% endif %}
+                </div>
+
+                <div class="toolbar">
+                    {% if item.can_approve %}
+                    <form method="post" action="/review/enrichment/{{ item.asset_type|lower }}/{{ item.pet_id }}/approve/">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit">Approve</button>
+                    </form>
+                    {% endif %}
+                    {% if item.can_reject %}
+                    <form method="post" action="/review/enrichment/{{ item.asset_type|lower }}/{{ item.pet_id }}/reject/">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="button secondary">Reject</button>
+                    </form>
+                    {% endif %}
+                    {% if item.is_stale %}
+                    <span class="muted">Needs a fresh generation before approval.</span>
+                    {% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state">
+            <p><strong>No enrichment records match these filters.</strong></p>
+            <p class="muted">That usually means this slice is either clear or waiting on the next generation run.</p>
+        </div>
+        {% endif %}
+    </section>
+{% endblock %}

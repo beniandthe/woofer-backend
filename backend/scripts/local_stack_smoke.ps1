@@ -108,6 +108,13 @@ if (-not $listingReview.ok) {
 if (-not $listingReview.data.summary) {
     throw "Listing review did not return a summary payload"
 }
+$enrichmentReview = Invoke-RestMethod -Uri "$BackendBaseUrl/api/v1/dashboard/enrichment-review" -Headers $backendHeaders -TimeoutSec 10
+if (-not $enrichmentReview.ok) {
+    throw "Enrichment review envelope returned ok=false"
+}
+if (-not $enrichmentReview.data.summary) {
+    throw "Enrichment review did not return a summary payload"
+}
 
 $homePage = Get-UrlResponse -Url "$WebBaseUrl/"
 if ($homePage.status -ne 200) {
@@ -136,6 +143,10 @@ if ($applicationsPage.status -ne 200) {
 $listingReviewPage = Get-UrlResponse -Url "$WebBaseUrl/review/listings/?publish_state=HELD"
 if ($listingReviewPage.status -ne 200) {
     throw "Web listing review returned HTTP $($listingReviewPage.status)"
+}
+$enrichmentReviewPage = Get-UrlResponse -Url "$WebBaseUrl/review/enrichment/"
+if ($enrichmentReviewPage.status -ne 200) {
+    throw "Web enrichment review returned HTTP $($enrichmentReviewPage.status)"
 }
 $likesPage = Get-UrlResponse -Url "$WebBaseUrl/likes/"
 if ($likesPage.status -ne 200) {
@@ -201,6 +212,7 @@ Write-Host "Web home (newest): $WebBaseUrl/?mode=newest"
 Write-Host "Web profile: $WebBaseUrl/profile/"
 Write-Host "Web applications: $WebBaseUrl/applications/"
 Write-Host "Web listing review: $WebBaseUrl/review/listings/?publish_state=HELD"
+Write-Host "Web enrichment review: $WebBaseUrl/review/enrichment/"
 Write-Host "Web likes: $WebBaseUrl/likes/"
 Write-Host "Web compare: $WebBaseUrl/compare/?pet_id=$comparePetIdA&pet_id=$comparePetIdB"
 Write-Host "Web pass page: $WebBaseUrl/pets/$passPetId/pass/?next=%2F"

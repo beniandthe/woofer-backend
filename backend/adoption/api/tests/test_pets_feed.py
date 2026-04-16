@@ -9,6 +9,7 @@ from accounts.models import User
 from adoption.models import Organization, Pet, RiskClassification, Interest, AdopterProfile, PetAIEnrichment
 from adoption.api.serializers.pets_feed import PetFeedItemSerializer
 from adoption.services.pet_feed_service import PetFeedService
+from adoption.services.pet_ai_enrichment_service import PetAIEnrichmentService
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 
@@ -173,7 +174,7 @@ class PetsFeedTests(TestCase):
             provider=PetAIEnrichment.Provider.OPENAI,
             model_name="gpt-5.4-mini",
             prompt_version="beta-17.2-v1",
-            source_hash="abc123",
+            source_hash=PetAIEnrichmentService.source_hash_for_pet(self.pet),
             generation_status=PetAIEnrichment.GenerationStatus.GENERATED,
             review_status=PetAIEnrichment.ReviewStatus.APPROVED,
             summary="Pet 1 looks steady and easygoing from the available notes.",
@@ -192,6 +193,30 @@ class PetsFeedTests(TestCase):
             payload["data"]["items"][0]["ai_enrichment"]["summary"],
             "Pet 1 looks steady and easygoing from the available notes.",
         )
+
+    @override_settings(WOOFER_AI_PUBLIC_READ_ENABLED=True)
+    def test_feed_hides_stale_ai_enrichment_even_when_approved(self):
+        PetAIEnrichment.objects.create(
+            pet=self.pet,
+            provider=PetAIEnrichment.Provider.OPENAI,
+            model_name="gpt-5.4-mini",
+            prompt_version="beta-17.2-v1",
+            source_hash="abc123",
+            generation_status=PetAIEnrichment.GenerationStatus.GENERATED,
+            review_status=PetAIEnrichment.ReviewStatus.APPROVED,
+            summary="Pet 1 looks steady and easygoing from the available notes.",
+            fit_signals=[{"label": "Gentle energy", "kind": "strength"}],
+            generated_at=timezone.now(),
+        )
+
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.get("/api/v1/pets?limit=10")
+        self.assertEqual(resp.status_code, 200)
+
+        payload = json.loads(resp.content.decode("utf-8"))
+        self.assertIsNone(payload["data"]["items"][0]["ai_enrichment"])
 
     def test_feed_serializer_returns_clean_card_display_and_deduped_photos(self):
         self.pet.ai_description = "A pup with their own vibe. Ready to meet a new sidekick."

@@ -101,6 +101,25 @@ LISTING_REVIEW_KIND_OPTIONS = [
     {"value": "ADOPTABLE_PET", "label": "Adoptable pet"},
 ]
 
+ENRICHMENT_REVIEW_ASSET_OPTIONS = [
+    {"value": "", "label": "All enrichment"},
+    {"value": "TEXT", "label": "Text"},
+    {"value": "PHOTO", "label": "Photo"},
+]
+
+ENRICHMENT_REVIEW_STATUS_OPTIONS = [
+    {"value": "", "label": "All review states"},
+    {"value": "PENDING", "label": "Pending"},
+    {"value": "APPROVED", "label": "Approved"},
+    {"value": "REJECTED", "label": "Rejected"},
+]
+
+ENRICHMENT_GENERATION_STATUS_OPTIONS = [
+    {"value": "", "label": "All generation states"},
+    {"value": "GENERATED", "label": "Generated"},
+    {"value": "FAILED", "label": "Failed"},
+]
+
 PASS_REASON_OPTIONS = [
     {
         "value": "TOO_FAR",
@@ -716,6 +735,59 @@ def listing_review(request):
                 "kind_options": LISTING_REVIEW_KIND_OPTIONS,
             },
         )
+    except WooferAPIError as e:
+        return _render_api_error(request, e)
+
+
+def enrichment_review(request):
+    params = {}
+    asset_type = (request.GET.get("asset_type") or "").strip().upper()
+    review_status = (request.GET.get("review_status") or "").strip().upper()
+    generation_status = (request.GET.get("generation_status") or "").strip().upper()
+    stale_only = str(request.GET.get("stale_only") or "").strip().lower() in {"1", "true", "yes", "on"}
+
+    if asset_type:
+        params["asset_type"] = asset_type
+    if review_status:
+        params["review_status"] = review_status
+    if generation_status:
+        params["generation_status"] = generation_status
+    if stale_only:
+        params["stale_only"] = "1"
+
+    try:
+        api_result = api_get("/api/v1/dashboard/enrichment-review", params=params or None)
+        dashboard = api_result.get("data", {}) or {}
+        return render(
+            request,
+            "enrichment_review.html",
+            {
+                "dashboard": dashboard,
+                "summary": dashboard.get("summary", {}) or {},
+                "items": dashboard.get("items", []) or [],
+                "filters": dashboard.get("filters", {}) or {},
+                "asset_options": ENRICHMENT_REVIEW_ASSET_OPTIONS,
+                "review_status_options": ENRICHMENT_REVIEW_STATUS_OPTIONS,
+                "generation_status_options": ENRICHMENT_GENERATION_STATUS_OPTIONS,
+                "msg": request.GET.get("msg"),
+            },
+        )
+    except WooferAPIError as e:
+        return _render_api_error(request, e)
+
+
+def enrichment_review_action(request, asset_type, pet_id, action):
+    if request.method != "POST":
+        return redirect("/review/enrichment/")
+
+    try:
+        redirect_target = _redirect_target(request, "/review/enrichment/")
+        api_post(
+            f"/api/v1/dashboard/enrichment-review/{asset_type}/{pet_id}/{action}",
+            {},
+        )
+        message = "approved" if str(action).strip().lower() == "approve" else "rejected"
+        return redirect(_with_message(redirect_target, message))
     except WooferAPIError as e:
         return _render_api_error(request, e)
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from django.conf import settings
 
 from adoption.models import PetAIEnrichment
+from adoption.services.pet_ai_enrichment_service import PetAIEnrichmentService
 
 
 class PetAIEnrichmentPublicService:
@@ -19,6 +20,9 @@ class PetAIEnrichmentPublicService:
             return None
 
         if enrichment.review_status != PetAIEnrichment.ReviewStatus.APPROVED:
+            return None
+
+        if PetAIEnrichmentService.needs_refresh(pet):
             return None
 
         return {

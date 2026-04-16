@@ -6,10 +6,17 @@
 {% block content %}
     <section class="page-hero">
         <p class="eyebrow">Internal Review</p>
-        <h1 class="page-title">Listing Review</h1>
-        <p class="page-subtitle">
-            Review the listings Woofer held out of the feed, see why they were classified that way, and watch which ones are close to promotion.
-        </p>
+        <div class="toolbar">
+            <div>
+                <h1 class="page-title">Listing Review</h1>
+                <p class="page-subtitle">
+                    Review the listings Woofer held out of the feed, see why they were classified that way, and watch which ones are close to promotion.
+                </p>
+            </div>
+            <div class="toolbar">
+                <a class="button secondary" href="/review/enrichment/">Enrichment review</a>
+            </div>
+        </div>
         <div class="metric-strip">
             <span class="metric-chip"><strong>{{ summary.total_count|default:0 }}</strong> tracked</span>
             <span class="metric-chip"><strong>{{ summary.needs_review_count|default:0 }}</strong> need review</span>

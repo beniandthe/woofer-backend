@@ -814,6 +814,77 @@ class ListingReviewViewTests(TestCase):
         self.assertContains(response, "Recent transitions")
 
 
+class EnrichmentReviewViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_enrichment_review_renders_queue_and_statuses(self, mock_api_get):
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "summary": {
+                    "total_count": 2,
+                    "pending_count": 1,
+                    "approved_count": 1,
+                    "rejected_count": 0,
+                    "failed_count": 0,
+                    "stale_count": 1,
+                    "by_asset_type": {
+                        "TEXT": {"total_count": 1, "pending_count": 1, "approved_count": 0, "rejected_count": 0, "failed_count": 0, "stale_count": 1},
+                        "PHOTO": {"total_count": 1, "pending_count": 0, "approved_count": 1, "rejected_count": 0, "failed_count": 0, "stale_count": 0},
+                    },
+                },
+                "filters": {"asset_type": "TEXT", "review_status": "", "generation_status": "", "stale_only": False, "limit": 25},
+                "items": [
+                    {
+                        "asset_type": "TEXT",
+                        "pet_id": str(uuid.uuid4()),
+                        "pet_name": "Mabel",
+                        "organization_name": "Paws Rescue",
+                        "generation_status": "GENERATED",
+                        "review_status": "PENDING",
+                        "is_stale": True,
+                        "generated_at": "2026-04-15T18:00:00Z",
+                        "reviewed_at": None,
+                        "can_approve": False,
+                        "can_reject": True,
+                        "preview": {
+                            "summary": "Mabel looks calm and steady.",
+                            "fit_signals": [{"label": "Gentle routine", "kind": "strength"}],
+                        },
+                        "error_message": "",
+                    }
+                ],
+            },
+        }
+
+        response = self.client.get("/review/enrichment/?asset_type=TEXT")
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_get.assert_called_once_with(
+            "/api/v1/dashboard/enrichment-review",
+            params={"asset_type": "TEXT"},
+        )
+        self.assertContains(response, "Enrichment Review")
+        self.assertContains(response, "Mabel")
+        self.assertContains(response, "Stale")
+        self.assertContains(response, "Needs a fresh generation before approval.")
+
+    @patch("app.views.api_post")
+    def test_enrichment_review_action_posts_and_redirects_back(self, mock_api_post):
+        pet_id = uuid.uuid4()
+
+        response = self.client.post(
+            f"/review/enrichment/text/{pet_id}/approve/",
+            {"next": "/review/enrichment/?asset_type=TEXT"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/review/enrichment/?asset_type=TEXT&msg=approved")
+        mock_api_post.assert_called_once_with(
+            f"/api/v1/dashboard/enrichment-review/text/{pet_id}/approve",
+            {},
+        )
+
+
 class PetDetailViewTests(TestCase):
     @patch("app.views.api_get")
     def test_pet_detail_shows_remove_when_pet_is_saved(self, mock_api_get):
