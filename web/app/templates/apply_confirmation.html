@@ -14,8 +14,8 @@
         {% endif %}
     </section>
 
-    <div class="grid-two">
-        <section class="panel stack">
+    <div class="detail-layout">
+        <section class="panel panel--section stack">
             <div>
                 <h2 class="section-title">What happens next</h2>
                 <p class="section-copy">{{ journey.supporting_message|default:disclaimer }}</p>
@@ -43,7 +43,7 @@
             </div>
         </section>
 
-        <aside class="panel stack">
+        <aside class="panel detail-aside__panel stack">
             <div>
                 <h2 class="section-title">This application so far</h2>
                 <p style="margin: 10px 0 4px 0;"><strong>{{ pet_name }}</strong></p>
@@ -70,7 +70,7 @@
     </div>
 
     {% if suggested_matches %}
-    <section class="panel stack">
+    <section class="panel panel--section stack">
         <div class="toolbar" style="justify-content: space-between; align-items: flex-start;">
             <div>
                 <h2 class="section-title">Keep a few good options in view</h2>

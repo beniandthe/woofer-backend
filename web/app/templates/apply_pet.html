@@ -12,8 +12,8 @@
         </p>
     </section>
 
-    <div class="grid-two">
-        <section class="panel stack">
+    <div class="detail-layout">
+        <section class="panel panel--section stack">
             <div>
                 <h2 class="section-title">Add a note for the rescue</h2>
                 <p class="section-copy">A short note helps the rescue understand why this pet feels like a good fit for your home, timing, or experience.</p>
@@ -35,7 +35,7 @@
             </form>
         </section>
 
-        <aside class="panel stack">
+        <aside class="panel detail-aside__panel stack">
             <div>
                 <h2 class="section-title">What to expect next</h2>
                 {% if pet.organization %}
@@ -64,7 +64,7 @@
         </aside>
     </div>
 
-    <section class="panel stack">
+    <section class="panel panel--section stack">
         <div>
             <h2 class="section-title">A few things to be ready for</h2>
             {% if pet.adoption.process_overview %}

@@ -17,8 +17,8 @@
     {% endif %}
 
     <section class="page-hero">
-        <p class="eyebrow">Alpha Build</p>
-        <h1 class="page-title">Woofer</h1>
+        <p class="eyebrow">Beta Build</p>
+        <h1 class="page-title">A cleaner way to meet the right pet.</h1>
         <p class="page-subtitle">
             Meet adoptable pets with a little more heart. Woofer keeps overlooked animals in view,
             looks for real fit, and helps you keep moving when one starts to feel right.
@@ -26,7 +26,7 @@
 
         {% with summary=home_dashboard.application_summary %}
             {% if home_dashboard.new_match_count or summary.action_required_count or home_dashboard.shortlist_count %}
-            <div class="metric-strip">
+            <div class="metric-strip page-hero__stats">
                 {% if home_dashboard.new_match_count %}
                 <a class="metric-chip" href="/?mode=newest">
                     <strong>{{ home_dashboard.new_match_count }}</strong>
@@ -83,7 +83,7 @@
     </section>
     {% endif %}
 
-    <section class="panel stack">
+    <section class="panel panel--section stack">
         <div>
             <h2 class="section-title">{{ selected_feed_mode.label }}</h2>
             <p class="section-copy">{{ selected_feed_mode.blurb }}</p>
@@ -106,7 +106,7 @@
             {% if items %}
             <ul class="feed-grid">
                 {% for pet in items %}
-                <li class="card">
+                <li class="card feed-card">
                     {% if pet.photos and pet.photos.0 %}
                     <div class="card-photo">
                         <a href="/pets/{{ pet.pet_id }}/">
@@ -119,14 +119,14 @@
                         </a>
                     </div>
                     {% else %}
-                    <div class="card-photo" style="display: flex; align-items: center; justify-content: center;">
+                    <div class="card-photo empty-photo">
                         <small>Photo coming soon</small>
                     </div>
                     {% endif %}
 
-                    <div class="stack" style="gap: 10px;">
+                    <div class="feed-card__body stack">
                         <div>
-                            <strong style="font-size: 1.2rem;"><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
+                            <strong class="feed-card__title"><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
                             <div class="meta-line">
                                 {{ pet.display.species_label|default:pet.species|title }}
                                 {% if pet.display.age_label or pet.age_group %} · {{ pet.display.age_label|default:pet.age_group|title }}{% endif %}
@@ -140,9 +140,9 @@
                         </div>
 
                         {% if pet.display.summary or pet.ai_description %}
-                        <p style="margin: 0;">{{ pet.display.summary|default:pet.ai_description }}</p>
+                        <p class="feed-card__summary">{{ pet.display.summary|default:pet.ai_description }}</p>
                         {% else %}
-                        <p style="margin: 0;"><em>This rescue has shared the basics so far, and more details may still be on the way.</em></p>
+                        <p class="feed-card__summary"><em>This rescue has shared the basics so far, and more details may still be on the way.</em></p>
                         {% endif %}
 
                         {% if pet.pet_id in liked_ids %}
@@ -161,7 +161,7 @@
                         </div>
                         {% endif %}
 
-                        <div class="actions">
+                        <div class="actions feed-card__actions">
                             {% if pet.pet_id in liked_ids %}
                             <form method="post" action="{% url 'unlike_pet' pet.pet_id %}">
                                 {% csrf_token %}

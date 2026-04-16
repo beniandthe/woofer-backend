@@ -144,6 +144,7 @@ class HomeViewTests(TestCase):
         self.assertContains(response, "application needs attention")
         self.assertContains(response, "Likes")
         self.assertContains(response, "ethical pet adoption")
+        self.assertContains(response, "Beta Build")
         self.assertContains(response, "woofer-mark.svg")
         self.assertNotContains(response, "woofer-mark-dog.svg")
         self.assertNotContains(response, "woofer-mark-cat.svg")

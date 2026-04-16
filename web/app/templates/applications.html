@@ -20,9 +20,9 @@
     {% if items %}
     <ul class="list-reset stack">
         {% for app in items %}
-        <li class="panel">
-            <div class="grid-two">
-                <div class="stack" style="gap: 12px;">
+        <li class="panel panel--section panel--section-spacious">
+            <div class="application-layout">
+                <div class="stack application-layout__main">
                     <div class="tone-pill {% if app.journey.tone == 'action_required' %}action-required{% elif app.journey.tone == 'follow_up' %}follow-up{% else %}waiting{% endif %}">
                         {{ app.journey.label|default:app.email_status }}
                     </div>
@@ -36,7 +36,7 @@
                         </p>
                     </div>
 
-                    <p style="margin: 0;">{{ app.journey.summary }}</p>
+                    <p class="feed-card__summary">{{ app.journey.summary }}</p>
 
                     {% if app.journey.checklist %}
                     <ul class="checklist">
@@ -60,31 +60,31 @@
                     </div>
                 </div>
 
-                <aside class="stack" style="gap: 10px;">
+                <aside class="stack application-layout__aside">
                     {% if app.applicant_message %}
-                    <p style="margin: 0;"><strong>Your note:</strong> {{ app.applicant_message }}</p>
+                    <p class="detail-paragraph"><strong>Your note:</strong> {{ app.applicant_message }}</p>
                     {% endif %}
 
                     {% if app.adoption.fee %}
-                    <p style="margin: 0;"><strong>Adoption fee:</strong> {{ app.adoption.fee }}</p>
+                    <p class="detail-paragraph"><strong>Adoption fee:</strong> {{ app.adoption.fee }}</p>
                     {% endif %}
 
                     {% if app.apply_hint %}
-                    <p style="margin: 0;"><strong>Rescue note:</strong> {{ app.apply_hint }}</p>
+                    <p class="detail-paragraph"><strong>Rescue note:</strong> {{ app.apply_hint }}</p>
                     {% endif %}
 
                     {% if app.adoption.requirements %}
-                    <p style="margin: 0;"><strong>Requirements:</strong> {{ app.adoption.requirements|join:", " }}</p>
+                    <p class="detail-paragraph"><strong>Requirements:</strong> {{ app.adoption.requirements|join:", " }}</p>
                     {% endif %}
 
                     {% if app.organization_contact_email %}
-                    <p class="muted" style="margin: 0;">
+                    <p class="muted detail-paragraph">
                         Need to reach out directly?<br />
                         <a href="mailto:{{ app.organization_contact_email }}">{{ app.organization_contact_email }}</a>
                     </p>
                     {% endif %}
 
-                    <p class="muted" style="margin: 0;">
+                    <p class="muted detail-paragraph">
                         Woofer handoff status: <strong>{{ app.email_status }}</strong>
                     </p>
                 </aside>

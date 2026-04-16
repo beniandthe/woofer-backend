@@ -36,9 +36,12 @@
         {% if pet.organization %}
         <p class="page-subtitle">{{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}</p>
         {% endif %}
+        {% if pet.display.summary %}
+        <p class="page-subtitle">{{ pet.display.summary }}</p>
+        {% endif %}
     </section>
 
-    <div class="grid-two">
+    <div class="detail-layout">
         <section class="stack">
             {% if pet.photos and pet.photos.0 %}
             <div class="panel">
@@ -123,7 +126,7 @@
             </div>
             {% endif %}
 
-            <section class="panel stack">
+            <section class="panel panel--section stack">
                 {% if pet.display.facts %}
                 <div>
                     <h2 class="section-title">At a glance</h2>
@@ -136,10 +139,6 @@
                         {% endfor %}
                     </ul>
                 </div>
-                {% endif %}
-
-                {% if pet.display.summary %}
-                <p class="lead-copy">{{ pet.display.summary }}</p>
                 {% endif %}
 
                 {% if pet.display.detail_note %}
@@ -168,7 +167,7 @@
             </section>
 
             {% if pet.why_shown %}
-            <section class="panel stack">
+            <section class="panel panel--section stack">
                 <div>
                     <h2 class="section-title">Why Woofer surfaced this pet</h2>
                 </div>
@@ -183,8 +182,8 @@
             {% endif %}
         </section>
 
-        <aside class="stack">
-            <section class="panel stack">
+        <aside class="detail-aside">
+            <section class="panel stack detail-aside__panel">
                 <div class="actions">
                     {% if is_saved %}
                     <span class="pill">Liked</span>
@@ -208,10 +207,9 @@
                     Woofer keeps your place in the process and helps you take the next step with the rescue.
                     {% if pet.apply_hint %}<br /><strong>Next:</strong> {{ pet.apply_hint }}{% endif %}
                 </p>
-            </section>
 
-            {% if pet.adoption.fee or pet.adoption.process_paragraphs or pet.adoption.requirements or pet.adoption.common_application_accepted or pet.adoption.apply_url or pet.adoption.adoption_url or pet.adoption.meet_pets %}
-            <section class="panel stack">
+                {% if pet.adoption.fee or pet.adoption.process_paragraphs or pet.adoption.requirements or pet.adoption.common_application_accepted or pet.adoption.apply_url or pet.adoption.adoption_url or pet.adoption.meet_pets %}
+                <hr class="section-divider" />
                 <div>
                     <h2 class="section-title">Application details</h2>
                 </div>
@@ -258,10 +256,9 @@
                 {% elif pet.adoption.adoption_url %}
                 <a href="{{ pet.adoption.adoption_url }}" target="_blank" rel="noopener">Open the organization adoption page</a>
                 {% endif %}
-            </section>
-            {% endif %}
+                {% endif %}
 
-            <section class="panel stack">
+                <hr class="section-divider" />
                 <div>
                     <h2 class="section-title">Share this pet</h2>
                     <p class="section-copy">Help this pet get seen by sending the page to a friend, partner, or family member.</p>

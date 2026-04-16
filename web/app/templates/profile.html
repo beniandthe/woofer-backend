@@ -25,7 +25,7 @@
     <form method="post" class="stack">
         {% csrf_token %}
 
-        <section class="panel stack">
+        <section class="panel panel--section stack">
             <div>
                 <h2 class="section-title">Who are you hoping to meet?</h2>
                 <p class="section-copy">Pick the pet types you want prioritized in your feed.</p>
@@ -43,7 +43,7 @@
             </div>
         </section>
 
-        <section class="panel stack">
+        <section class="panel panel--section stack">
             <div>
                 <h2 class="section-title">What size feels right?</h2>
                 <p class="section-copy">This helps Woofer steer you toward homes and routines that match reality better.</p>
@@ -61,7 +61,7 @@
             </div>
         </section>
 
-        <section class="panel stack">
+        <section class="panel panel--section stack">
             <div>
                 <h2 class="section-title">Age preferences</h2>
                 <p class="section-copy">Use this to bias the feed, not to create hard walls.</p>
@@ -79,7 +79,7 @@
             </div>
         </section>
 
-        <section class="panel stack">
+        <section class="panel panel--section stack">
             <div>
                 <h2 class="section-title">Your household</h2>
                 <p class="section-copy">This helps with fit guidance, especially around space, activity, and other animals.</p>
@@ -122,7 +122,7 @@
             </div>
         </section>
 
-        <section class="panel stack">
+        <section class="panel panel--section stack">
             <div>
                 <h2 class="section-title">Distance and location</h2>
                 <p class="section-copy">Nearby mode and realistic travel filters work best once this is filled in.</p>
@@ -143,8 +143,8 @@
             </div>
         </section>
 
-        <div class="toolbar" style="justify-content: space-between;">
-            <p class="section-copy" style="margin: 0;">Save this any time. Your feed will update around these preferences.</p>
+        <div class="toolbar form-footer">
+            <p class="section-copy">Save this any time. Your feed will update around these preferences.</p>
             <button type="submit">Save match profile</button>
         </div>
     </form>

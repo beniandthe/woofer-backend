@@ -15,20 +15,20 @@
         </div>
     </section>
 
-    <div class="grid-cards">
+    <div class="compare-grid">
         {% for pet in items %}
-        <section class="panel stack" style="gap: 12px;">
+        <section class="panel compare-card stack">
             <div class="photo-frame">
                 {% if pet.photos and pet.photos.0 %}
                 <img src="{{ pet.photos.0 }}" alt="Photo of {{ pet.name }}" />
                 {% else %}
-                <div style="display: flex; align-items: center; justify-content: center; height: 100%;">
+                <div class="empty-photo" style="height: 100%;">
                     <small>No photo yet</small>
                 </div>
                 {% endif %}
             </div>
 
-            <div>
+            <div class="compare-card__section">
                 <h2 class="section-title"><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></h2>
                 <div class="meta-line">
                     {{ pet.display.species_label|default:pet.species|title }}
@@ -44,15 +44,15 @@
             </div>
 
             {% if pet.display.breed_label %}
-            <p style="margin: 0;"><strong>Breed:</strong> {{ pet.display.breed_label }}</p>
+            <p class="detail-paragraph"><strong>Breed:</strong> {{ pet.display.breed_label }}</p>
             {% endif %}
 
             {% if pet.display.summary or pet.ai_description %}
-            <p style="margin: 0;"><strong>About:</strong> {{ pet.display.summary|default:pet.ai_description }}</p>
+            <p class="detail-paragraph"><strong>About:</strong> {{ pet.display.summary|default:pet.ai_description }}</p>
             {% endif %}
 
             {% if pet.display.temperament_labels or pet.temperament_tags %}
-            <div>
+            <div class="compare-card__section">
                 <strong>Temperament</strong>
                 <div class="metric-strip" style="margin-top: 8px;">
                     {% for tag in pet.display.temperament_labels|default:pet.temperament_tags %}
@@ -63,7 +63,7 @@
             {% endif %}
 
             {% if pet.display.support_need_labels or pet.special_needs_flags %}
-            <div>
+            <div class="compare-card__section">
                 <strong>Support needs</strong>
                 <div class="metric-strip" style="margin-top: 8px;">
                     {% for flag in pet.display.support_need_labels|default:pet.special_needs_flags %}
@@ -74,7 +74,7 @@
             {% endif %}
 
             {% if pet.why_shown %}
-            <div>
+            <div class="compare-card__section">
                 <strong>Why Woofer surfaced this pet</strong>
                 <div class="metric-strip" style="margin-top: 8px;">
                     {% for reason in pet.why_shown %}
@@ -87,7 +87,7 @@
             {% endif %}
 
             {% if pet.apply_hint %}
-            <p style="margin: 0;"><strong>Next:</strong> {{ pet.apply_hint }}</p>
+            <p class="detail-paragraph"><strong>Next:</strong> {{ pet.apply_hint }}</p>
             {% endif %}
 
             <div class="actions">

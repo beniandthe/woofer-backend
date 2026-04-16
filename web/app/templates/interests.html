@@ -11,38 +11,39 @@
     <div class="notice"><strong>Keep compare focused.</strong> Choose up to {{ max_compare_pets }} pets at a time.</div>
     {% endif %}
 
+    {% if items %}
+    <form id="compare-form" method="get" action="{% url 'compare_pets' %}"></form>
+    {% endif %}
+
     <section class="page-hero">
         <p class="eyebrow">Likes</p>
         <h1 class="page-title">Likes</h1>
         <p class="page-subtitle">
             Keep the pets you liked in one place while you compare and decide where to reach out next.
         </p>
+        {% if items %}
+        <div class="page-hero__actions">
+            <span class="metric-chip"><strong>{{ likes_count }}</strong> pet{{ likes_count|pluralize }} in your likes</span>
+            <button type="submit" form="compare-form">Compare selected</button>
+        </div>
+        {% endif %}
     </section>
 
     {% if items %}
-    <form id="compare-form" method="get" action="{% url 'compare_pets' %}"></form>
-
-    <section class="panel">
-        <div class="toolbar" style="justify-content: space-between;">
-            <p style="margin: 0;"><strong>{{ likes_count }}</strong> pet{{ likes_count|pluralize }} in your likes.</p>
-            <button type="submit" form="compare-form">Compare selected</button>
-        </div>
-    </section>
-
     <ul class="list-reset stack">
         {% for interest in items %}
         {% with pet=interest.pet %}
-        <li class="panel">
-            <div class="toolbar" style="justify-content: space-between; align-items: flex-start;">
-                <div style="display: flex; gap: 12px; align-items: flex-start;">
+        <li class="panel panel--section panel--section-spacious">
+            <div class="toolbar row-grid">
+                <div class="row-grid__main">
                     <input form="compare-form"
                            type="checkbox"
                            name="pet_id"
                            value="{{ pet.pet_id }}"
                            aria-label="Select {{ pet.name }} for compare"
-                           style="margin-top: 6px;" />
+                           class="compare-checkbox" />
                     <div>
-                        <strong style="font-size: 1.15rem;"><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
+                        <strong class="feed-card__title"><a href="/pets/{{ pet.pet_id }}/">{{ pet.name }}</a></strong>
                         {% if pet.organization %}
                         <div class="meta-line">
                             {{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}
@@ -50,14 +51,14 @@
                         {% endif %}
                     </div>
                 </div>
-                <small class="muted">Saved {{ interest.created_at }}</small>
+                <small class="muted row-grid__aside">Liked {{ interest.created_at }}</small>
             </div>
 
             {% if pet.display.summary or pet.ai_description %}
-            <p style="margin: 12px 0 0 0;">{{ pet.display.summary|default:pet.ai_description }}</p>
+            <p class="feed-card__summary">{{ pet.display.summary|default:pet.ai_description }}</p>
             {% endif %}
 
-            <div class="actions" style="margin-top: 12px;">
+            <div class="actions">
                 <span class="pill">Liked</span>
                 <a class="button" href="{% url 'pet_apply' pet.pet_id %}">Apply</a>
                 <form method="post" action="{% url 'unlike_pet' pet.pet_id %}">
