@@ -35,7 +35,7 @@ try {
         -Name "web" `
         -WorkingDirectory $paths.web_dir `
         -PythonPath $paths.web_python `
-        -HealthUrl "$webBaseUrl/" `
+        -HealthUrl "$webBaseUrl/health/" `
         -Port $WebPort
 
     Write-LocalStackRecord `

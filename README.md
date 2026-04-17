@@ -105,6 +105,7 @@ Beta priorities:
 - canonical data and review integration
 - web-first brand and UX overhaul
 - publishing and deployment flow for the web app
+- account trust and verification layering before rescue outreach
 
 At the end of each beta sprint:
 - add focused backend tests for the feature
@@ -162,6 +163,31 @@ Compose validation:
 ```powershell
 cd C:\Users\rossm\woofer
 docker compose -f docker-compose.prod.yml config
+```
+
+### Beta Release Gate (Beta 17.9)
+Woofer now also includes a one-command publish-readiness gate:
+
+```powershell
+cd C:\Users\rossm\woofer
+.\backend\scripts\beta_release_gate.ps1
+```
+
+What it runs:
+- backend production settings tests
+- web production settings tests
+- backend `check --deploy`
+- web `check --deploy`
+- backend `collectstatic --dry-run`
+- web `collectstatic --dry-run`
+- `docker compose -f docker-compose.prod.yml config`
+
+Optional:
+- include Docker image builds too:
+
+```powershell
+cd C:\Users\rossm\woofer
+.\backend\scripts\beta_release_gate.ps1 -IncludeDockerBuild
 ```
 
 Important:

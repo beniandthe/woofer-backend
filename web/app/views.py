@@ -139,6 +139,18 @@ ENRICHMENT_GENERATION_STATUS_OPTIONS = [
 ]
 
 
+def health(request):
+    return JsonResponse(
+        {
+            "ok": True,
+            "data": {
+                "status": "ok",
+                "surface": "web",
+            },
+        }
+    )
+
+
 def _payload_error(payload):
     if isinstance(payload, dict):
         error = payload.get("error")

@@ -61,10 +61,17 @@ Beta should make Woofer feel:
 ### 17.7 Web deployment and production integration
 - lock production env flow, hosting path, health checks, static handling, and deployment steps
 
-### 17.8 Web beta hardening
-- tighten launch flows, regression coverage, and live web polish
+### 17.8 Landing, auth, account, and trust gating
+- add public entry, sign-in, account creation, and a real account layer
+- gate applications behind verification-ready trust signals
+- make rescue handoff and acknowledgement feel intentional and reviewable
 
-### 17.9 Mobile readiness
+### 17.9 Publish readiness and release gates
+- add release-grade health endpoints and production verification flow
+- centralize deploy checks, static validation, and publish readiness commands
+- make Beta release validation repeatable instead of manual
+
+### 18.0 Mobile readiness
 - prepare API and design system alignment for a later mobile client without splitting focus yet
 
 ## Beta Exit Criteria

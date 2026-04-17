@@ -81,6 +81,21 @@ def _build_home_dashboard(*, new_match_count=0, shortlist_count=0, alerts=None, 
 
 
 class LandingAndAuthViewTests(TestCase):
+    def test_public_health_endpoint_returns_ok(self):
+        response = self.client.get("/health/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertJSONEqual(
+            response.content,
+            {
+                "ok": True,
+                "data": {
+                    "status": "ok",
+                    "surface": "web",
+                },
+            },
+        )
+
     def test_landing_renders_public_entry(self):
         response = self.client.get("/")
 

@@ -230,6 +230,26 @@ Notes:
 - the web container points to the backend container at `http://backend:8000`
 - local dev scripts remain the preferred path for everyday development
 
+### Beta release gate
+Use the Beta release gate when you want one publish-readiness pass instead of running production checks by hand:
+
+    cd C:\Users\rossm\woofer
+    .\backend\scripts\beta_release_gate.ps1
+
+Default behavior:
+- runs backend prod settings tests
+- runs web prod settings tests
+- runs backend `check --deploy`
+- runs web `check --deploy`
+- runs backend `collectstatic --dry-run`
+- runs web `collectstatic --dry-run`
+- validates `docker-compose.prod.yml`
+
+Optional:
+- include container builds too:
+
+    .\backend\scripts\beta_release_gate.ps1 -IncludeDockerBuild
+
 ### Destructive local reset
 If the local Postgres volume is beyond repair and you are okay losing local data:
 
