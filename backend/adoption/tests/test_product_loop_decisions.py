@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from django.contrib.auth import get_user_model
-from adoption.models import Pet, Organization
+from adoption.models import AdopterProfile, Organization, Pet
 
 User = get_user_model()
 
@@ -50,6 +50,11 @@ class ProductLoopDecisionTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
+    def _mark_user_verified(self):
+        profile, _ = AdopterProfile.objects.get_or_create(user=self.user)
+        profile.id_verification_status = AdopterProfile.VerificationStatus.VERIFIED
+        profile.save(update_fields=["id_verification_status"])
+
     def _get_feed_ids(self, limit=10):
         resp = self.client.get(f"/api/v1/pets?limit={limit}")
         self.assertEqual(resp.status_code, 200)
@@ -67,6 +72,7 @@ class ProductLoopDecisionTests(TestCase):
         self.assertNotIn(str(self.pet_a.pet_id), ids)
 
     def test_feed_excludes_applied_pets(self):
+        self._mark_user_verified()
         # Apply pet A
         resp = self.client.post(f"/api/v1/pets/{self.pet_a.pet_id}/apply", data={}, format="json")
         self.assertEqual(resp.status_code, 200)

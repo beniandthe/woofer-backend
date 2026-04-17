@@ -11,6 +11,7 @@ from .api_client import (
     api_login,
     api_logout,
     api_post,
+    api_post_multipart,
     api_put,
     api_signup,
     backend_access_available,
@@ -92,6 +93,31 @@ WORK_SCHEDULE_OPTIONS = [
 ]
 
 HOME_FEED_PAGE_SIZE = 3
+
+ACCOUNT_FAQ_ITEMS = [
+    {
+        "question": "Why does Woofer ask for personal and household details?",
+        "answer": "They help Woofer shape better matches and make your application easier for rescues to trust.",
+    },
+    {
+        "question": "Why is verification part of applying?",
+        "answer": "Verification keeps shelter outreach serious and helps every application arrive with real context.",
+    },
+    {
+        "question": "What does ID verification unlock?",
+        "answer": "It unlocks applications and adds a stronger identity signal to your rescue handoff.",
+    },
+    {
+        "question": "What does full verification add?",
+        "answer": "It adds proof of residence and home photos so rescues can understand your setup faster.",
+    },
+]
+
+VERIFICATION_PACKAGE = {
+    "name": "Woofer Verified",
+    "price_note": "Verification-first application access",
+    "summary": "A quieter trust layer for serious, reviewable rescue outreach.",
+}
 
 ENRICHMENT_REVIEW_ASSET_OPTIONS = [
     {"value": "", "label": "All enrichment"},
@@ -227,6 +253,15 @@ def _build_match_profile(profile):
     }
 
 
+def _selected_home_feed_mode(request, profile):
+    requested_mode = request.GET.get("mode")
+    if requested_mode:
+        return _normalize_feed_mode(requested_mode)
+
+    default_mode = (profile.get("default_feed_mode") or "best_match").strip().lower()
+    return _normalize_feed_mode(default_mode)
+
+
 def _merge_match_preferences(existing_preferences, request):
     preferences = dict(existing_preferences or {})
 
@@ -265,6 +300,216 @@ def _normalize_feed_mode(requested_mode):
     if candidate not in valid_modes:
         return "best_match"
     return candidate
+
+
+def _account_profile_payload(profile, request):
+    return {
+        "home_type": request.POST.get("home_type") or (profile.get("home_type") or "OTHER"),
+        "housing_status": request.POST.get("housing_status") or (profile.get("housing_status") or "OTHER"),
+        "has_kids": request.POST.get("has_kids") == "on",
+        "has_dogs": request.POST.get("has_dogs") == "on",
+        "has_cats": request.POST.get("has_cats") == "on",
+        "phone_number": (request.POST.get("phone_number") or "").strip(),
+        "address_line_1": (request.POST.get("address_line_1") or "").strip(),
+        "address_line_2": (request.POST.get("address_line_2") or "").strip(),
+        "city": (request.POST.get("city") or "").strip(),
+        "state_region": (request.POST.get("state_region") or "").strip(),
+        "home_postal_code": (request.POST.get("home_postal_code") or "").strip(),
+        "work_schedule": request.POST.get("work_schedule") or (profile.get("work_schedule") or "OTHER"),
+        "activity_level": request.POST.get("activity_level") or (profile.get("activity_level") or "MED"),
+        "experience_level": request.POST.get("experience_level") or (profile.get("experience_level") or "SOME"),
+        "notify_new_matches": request.POST.get("notify_new_matches") == "on",
+        "notify_application_updates": request.POST.get("notify_application_updates") == "on",
+        "notify_liked_pet_updates": request.POST.get("notify_liked_pet_updates") == "on",
+        "notify_woofer_tips": request.POST.get("notify_woofer_tips") == "on",
+        "default_feed_mode": request.POST.get("default_feed_mode") or (profile.get("default_feed_mode") or "best_match"),
+        "play_landing_intro": request.POST.get("play_landing_intro") == "on",
+        "reduced_motion": request.POST.get("reduced_motion") == "on",
+        "preferences": profile.get("preferences", {}) or {},
+    }
+
+
+def _verification_tone(status):
+    normalized = str(status or "NOT_STARTED").upper()
+    if normalized == "VERIFIED":
+        return "action-required"
+    if normalized == "IN_REVIEW":
+        return "waiting"
+    return ""
+
+
+def _can_apply(profile):
+    return str(profile.get("id_verification_status") or "").upper() == "VERIFIED"
+
+
+def _profile_readiness(account, profile):
+    required_values = [
+        account.get("first_name"),
+        account.get("last_name"),
+        account.get("email"),
+        profile.get("phone_number"),
+        profile.get("address_line_1"),
+        profile.get("city"),
+        profile.get("state_region"),
+        profile.get("home_postal_code"),
+    ]
+    required_booleans = [
+        profile.get("housing_status") and profile.get("housing_status") != "OTHER",
+        profile.get("work_schedule") and profile.get("work_schedule") != "OTHER",
+    ]
+    return all(value for value in required_values) and all(required_booleans)
+
+
+def _verification_readiness_items(account, profile):
+    return [
+        {
+            "label": "Full name on your account",
+            "ready": bool(account.get("first_name") and account.get("last_name")),
+        },
+        {
+            "label": "Email and phone number",
+            "ready": bool(account.get("email") and profile.get("phone_number")),
+        },
+        {
+            "label": "Street address, city, state, and ZIP",
+            "ready": bool(
+                profile.get("address_line_1")
+                and profile.get("city")
+                and profile.get("state_region")
+                and profile.get("home_postal_code")
+            ),
+        },
+        {
+            "label": "Housing status selected",
+            "ready": bool(profile.get("housing_status") and profile.get("housing_status") != "OTHER"),
+        },
+        {
+            "label": "Work schedule selected",
+            "ready": bool(profile.get("work_schedule") and profile.get("work_schedule") != "OTHER"),
+        },
+    ]
+
+
+def _build_verification_setup(account, profile):
+    assets = profile.get("verification_assets", {}) or {}
+    counts = assets.get("counts", {}) or {}
+    readiness_items = _verification_readiness_items(account, profile)
+    identity_ready = bool(
+        account.get("first_name")
+        and account.get("last_name")
+        and account.get("email")
+        and profile.get("phone_number")
+        and counts.get("id_document")
+    )
+    full_ready = bool(
+        all(item["ready"] for item in readiness_items)
+        and counts.get("residence_proof")
+        and counts.get("home_photos", 0) > 0
+    )
+    return {
+        "package": VERIFICATION_PACKAGE,
+        "can_apply": _can_apply(profile),
+        "readiness_items": readiness_items,
+        "identity_ready": identity_ready,
+        "full_ready": full_ready,
+        "id_status": str(profile.get("id_verification_status") or "NOT_STARTED").upper(),
+        "id_label": str(profile.get("id_verification_status") or "NOT_STARTED").upper().replace("_", " ").title(),
+        "full_status": str(profile.get("housing_verification_status") or "NOT_STARTED").upper(),
+        "full_label": str(profile.get("housing_verification_status") or "NOT_STARTED").upper().replace("_", " ").title(),
+        "assets": assets,
+        "status_steps": [
+            {
+                "label": "Upload ID",
+                "complete": bool(counts.get("id_document")),
+            },
+            {
+                "label": "Identity verified",
+                "complete": str(profile.get("id_verification_status") or "").upper() == "VERIFIED",
+            },
+            {
+                "label": "Full verification ready",
+                "complete": str(profile.get("housing_verification_status") or "").upper() == "VERIFIED",
+            },
+        ],
+    }
+
+
+def _build_account_verifications(account, profile):
+    profile_ready = _profile_readiness(account, profile)
+    assets = profile.get("verification_assets", {}) or {}
+    counts = assets.get("counts", {}) or {}
+    readiness_label = "Ready" if profile_ready else "Needs a few details"
+    readiness_copy = (
+        "Your basic profile is ready for verification."
+        if profile_ready
+        else "Add your phone number, address, and a few household basics first."
+    )
+
+    items = []
+    for label, key, copy in [
+        (
+            "Identity verification",
+            "id_verification_status",
+            "Upload an ID to unlock applications.",
+        ),
+        (
+            "Full verification",
+            "housing_verification_status",
+            "Add proof of residence and home photos for a stronger handoff.",
+        ),
+    ]:
+        status = str(profile.get(key) or "NOT_STARTED").upper()
+        items.append(
+            {
+                "label": label,
+                "status": status.replace("_", " ").title(),
+                "tone": _verification_tone(status),
+                "copy": copy,
+            }
+        )
+
+    items.append(
+        {
+            "label": "Uploaded ID",
+            "status": "On file" if counts.get("id_document") else "Needed",
+            "tone": "action-required" if counts.get("id_document") else "",
+            "copy": "Required before you can apply.",
+        }
+    )
+    items.append(
+        {
+            "label": "Proof of residence",
+            "status": "On file" if counts.get("residence_proof") else "Needed",
+            "tone": "action-required" if counts.get("residence_proof") else "",
+            "copy": "Adds more trust to your rescue packet.",
+        }
+    )
+    items.append(
+        {
+            "label": "Home photos",
+            "status": f"{counts.get('home_photos', 0)} uploaded" if counts.get("home_photos", 0) else "Needed",
+            "tone": "action-required" if counts.get("home_photos", 0) else "",
+            "copy": "Shows rescues what your space looks like.",
+        }
+    )
+
+    items.append(
+        {
+            "label": "Profile readiness",
+            "status": readiness_label,
+            "tone": "action-required" if profile_ready else "",
+            "copy": readiness_copy,
+        }
+    )
+    items.append(
+        {
+            "label": "Applications",
+            "status": "Unlocked" if _can_apply(profile) else "Locked",
+            "tone": "action-required" if _can_apply(profile) else "",
+            "copy": "ID verification unlocks apply. Full verification adds more context.",
+        }
+    )
+    return items
 
 
 def _feed_return_path(selected_mode):
@@ -433,6 +678,8 @@ def landing(request):
         {
             "can_open_app": backend_access_available(request),
             "next_target": "/app/",
+            "play_landing_intro": request.session.get("woofer_play_landing_intro", True),
+            "reduce_motion": request.session.get("woofer_reduce_motion", False),
         },
     )
 
@@ -583,6 +830,198 @@ def account_setup(request):
         return _render_api_error(request, error)
 
 
+def account(request):
+    if not has_backend_session(request):
+        return redirect(_login_redirect_path(request))
+
+    try:
+        account_result = api_get("/api/v1/me", request=request)
+        account_data = account_result.get("data", {}) or {}
+        profile_result = api_get("/api/v1/profile", request=request)
+        profile_data = profile_result.get("data", {}) or {}
+
+        if request.method == "POST":
+            account_payload = {
+                "first_name": (request.POST.get("first_name") or "").strip(),
+                "last_name": (request.POST.get("last_name") or "").strip(),
+                "email": (request.POST.get("email") or "").strip(),
+            }
+            profile_payload = _account_profile_payload(profile_data, request)
+
+            try:
+                api_put("/api/v1/me", account_payload, request=request)
+                api_put("/api/v1/profile", profile_payload, request=request)
+                request.session["woofer_play_landing_intro"] = bool(profile_payload.get("play_landing_intro"))
+                request.session["woofer_reduce_motion"] = bool(profile_payload.get("reduced_motion"))
+                request.session.modified = True
+                return redirect("/account/?msg=saved")
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
+
+                return render(
+                    request,
+                    "account.html",
+                    {
+                        "account": account_payload,
+                        "profile": profile_payload,
+                        "msg": request.GET.get("msg"),
+                        "error_message": _auth_form_error(error),
+                        "housing_status_options": HOUSING_STATUS_OPTIONS,
+                        "work_schedule_options": WORK_SCHEDULE_OPTIONS,
+                        "feed_modes": FEED_MODES,
+                        "verification_items": _build_account_verifications(account_payload, profile_payload),
+                        "faq_items": ACCOUNT_FAQ_ITEMS,
+                    },
+                    status=400,
+                )
+
+        return render(
+            request,
+            "account.html",
+            {
+                "account": account_data,
+                "profile": profile_data,
+                "msg": request.GET.get("msg"),
+                "error_message": None,
+                "housing_status_options": HOUSING_STATUS_OPTIONS,
+                "work_schedule_options": WORK_SCHEDULE_OPTIONS,
+                "feed_modes": FEED_MODES,
+                "verification_items": _build_account_verifications(account_data, profile_data),
+                "faq_items": ACCOUNT_FAQ_ITEMS,
+            },
+        )
+    except WooferAPIError as error:
+        return _render_api_error(request, error)
+
+
+def account_verification(request):
+    if not has_backend_session(request):
+        return redirect(_login_redirect_path(request))
+
+    try:
+        account_result = api_get("/api/v1/me", request=request)
+        account_data = account_result.get("data", {}) or {}
+        profile_result = api_get("/api/v1/profile", request=request)
+        profile_data = profile_result.get("data", {}) or {}
+        setup = _build_verification_setup(account_data, profile_data)
+
+        if request.method == "POST":
+            action = (request.POST.get("action") or "").strip()
+            try:
+                if action == "upload_id_document":
+                    uploaded = request.FILES.get("id_document")
+                    if not uploaded:
+                        raise WooferAPIError(400, {"error": {"details": {"file": ["Choose an ID file first."]}}})
+                    api_post_multipart(
+                        "/api/v1/profile/verification-assets",
+                        form_body={"kind": "ID_DOCUMENT"},
+                        files={
+                            "file": (
+                                getattr(uploaded, "name", "id-document"),
+                                uploaded,
+                                getattr(uploaded, "content_type", "application/octet-stream"),
+                            )
+                        },
+                        request=request,
+                    )
+                    refreshed_profile = (api_get("/api/v1/profile", request=request).get("data", {}) or profile_data)
+                    refreshed_setup = _build_verification_setup(account_data, refreshed_profile)
+                    if refreshed_setup["identity_ready"] and refreshed_setup["id_status"] == "NOT_STARTED":
+                        api_post("/api/v1/profile/verification/id-submit", {}, request=request)
+                        return redirect("/account/verification/?msg=id_submitted")
+                    return redirect("/account/verification/?msg=id_uploaded")
+                if action == "upload_residence_proof":
+                    uploaded = request.FILES.get("residence_proof")
+                    if not uploaded:
+                        raise WooferAPIError(400, {"error": {"details": {"file": ["Choose a proof-of-residence file first."]}}})
+                    api_post_multipart(
+                        "/api/v1/profile/verification-assets",
+                        form_body={"kind": "RESIDENCE_PROOF"},
+                        files={
+                            "file": (
+                                getattr(uploaded, "name", "proof-of-residence"),
+                                uploaded,
+                                getattr(uploaded, "content_type", "application/octet-stream"),
+                            )
+                        },
+                        request=request,
+                    )
+                    return redirect("/account/verification/?msg=residence_uploaded")
+                if action == "upload_home_photo":
+                    uploaded = request.FILES.get("home_photo")
+                    if not uploaded:
+                        raise WooferAPIError(400, {"error": {"details": {"file": ["Choose a home photo first."]}}})
+                    api_post_multipart(
+                        "/api/v1/profile/verification-assets",
+                        form_body={"kind": "HOME_PHOTO"},
+                        files={
+                            "file": (
+                                getattr(uploaded, "name", "home-photo"),
+                                uploaded,
+                                getattr(uploaded, "content_type", "application/octet-stream"),
+                            )
+                        },
+                        request=request,
+                    )
+                    return redirect("/account/verification/?msg=home_photo_uploaded")
+                if action == "delete_id_document":
+                    asset_id = (request.POST.get("asset_id") or "").strip()
+                    if not asset_id:
+                        raise WooferAPIError(400, {"error": {"details": {"asset": ["That ID file could not be found."]}}})
+                    api_delete(f"/api/v1/profile/verification-assets/{asset_id}", request=request)
+                    return redirect("/account/verification/?msg=id_removed")
+                if action == "delete_residence_proof":
+                    asset_id = (request.POST.get("asset_id") or "").strip()
+                    if not asset_id:
+                        raise WooferAPIError(400, {"error": {"details": {"asset": ["That proof-of-residence file could not be found."]}}})
+                    api_delete(f"/api/v1/profile/verification-assets/{asset_id}", request=request)
+                    return redirect("/account/verification/?msg=residence_removed")
+                if action == "delete_home_photo":
+                    asset_id = (request.POST.get("asset_id") or "").strip()
+                    if not asset_id:
+                        raise WooferAPIError(400, {"error": {"details": {"asset": ["That home photo could not be found."]}}})
+                    api_delete(f"/api/v1/profile/verification-assets/{asset_id}", request=request)
+                    return redirect("/account/verification/?msg=home_photo_removed")
+                if action == "submit_identity":
+                    api_post("/api/v1/profile/verification/id-submit", {}, request=request)
+                    return redirect("/account/verification/?msg=id_submitted")
+                if action == "submit_full":
+                    api_post("/api/v1/profile/verification/full-submit", {}, request=request)
+                    return redirect("/account/verification/?msg=full_submitted")
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
+
+                return render(
+                    request,
+                    "account_verification.html",
+                    {
+                        "account": account_data,
+                        "profile": profile_data,
+                        "setup": setup,
+                        "msg": request.GET.get("msg"),
+                        "error_message": _auth_form_error(error),
+                        },
+                        status=400,
+                    )
+            return redirect("/account/verification/")
+
+        return render(
+            request,
+            "account_verification.html",
+            {
+                "account": account_data,
+                "profile": profile_data,
+                "setup": setup,
+                "msg": request.GET.get("msg"),
+                "error_message": None,
+            },
+        )
+    except WooferAPIError as error:
+        return _render_api_error(request, error)
+
+
 def home(request):
     try:
         home_dashboard_result = api_get("/api/v1/dashboard/home", request=request)
@@ -592,7 +1031,7 @@ def home(request):
         profile_data = profile_result.get("data", {}) or {}
         match_profile = _build_match_profile(profile_data)
 
-        requested_mode = _normalize_feed_mode(request.GET.get("mode"))
+        requested_mode = _selected_home_feed_mode(request, profile_data)
         api_result, feed_mode_note = _load_home_feed_page(
             request=request,
             requested_mode=requested_mode,
@@ -708,7 +1147,25 @@ def unlike_pet(request, pet_id):
 
 def apply_pet(request, pet_id):
     try:
+        profile_result = api_get("/api/v1/profile", request=request)
+        profile = (profile_result or {}).get("data") or {}
+        can_apply = bool(profile.get("can_apply"))
+
         if request.method == "POST":
+            if not can_apply:
+                pet_result = api_get(f"/api/v1/pets/{pet_id}", request=request)
+                pet = (pet_result or {}).get("data") or None
+                return render(
+                    request,
+                    "apply_pet.html",
+                    {
+                        "pet": pet,
+                        "draft_message": "",
+                        "message_error": None,
+                        "can_apply": False,
+                    },
+                    status=403,
+                )
             applicant_message = (request.POST.get("message") or "").strip()
             if len(applicant_message) > 1000:
                 pet_result = api_get(f"/api/v1/pets/{pet_id}", request=request)
@@ -720,6 +1177,7 @@ def apply_pet(request, pet_id):
                         "pet": pet,
                         "draft_message": applicant_message,
                         "message_error": "Keep your note under 1000 characters so rescues get something concise and useful.",
+                        "can_apply": can_apply,
                     },
                     status=400,
                 )
@@ -746,6 +1204,7 @@ def apply_pet(request, pet_id):
                     "organization_name": data.get("organization_name"),
                     "organization_location": data.get("organization_location"),
                     "organization_contact_email": data.get("organization_contact_email"),
+                    "organization_review": data.get("organization_review") or {},
                     "journey": data.get("journey") or {},
                     "adoption": data.get("adoption") or {},
                     "applicant_message": data.get("applicant_message") or "",
@@ -762,6 +1221,7 @@ def apply_pet(request, pet_id):
                 "pet": pet,
                 "draft_message": "",
                 "message_error": None,
+                "can_apply": can_apply,
             },
         )
     except WooferAPIError as e:
@@ -883,6 +1343,7 @@ def pet_detail(request, pet_id):
     share_url = request.build_absolute_uri()
     is_saved = False
     is_unavailable = False
+    can_apply = False
 
     try:
         api_result = api_get(f"/api/v1/pets/{pet_id}", request=request)
@@ -891,6 +1352,9 @@ def pet_detail(request, pet_id):
         if pet:
             liked_ids, _ = _liked_pet_ids(request)
             is_saved = str(pet.get("pet_id")) in liked_ids
+            profile_result = api_get("/api/v1/profile", request=request)
+            profile = (profile_result or {}).get("data") or {}
+            can_apply = bool(profile.get("can_apply"))
     except WooferAPIError as e:
         payload = e.payload if isinstance(e.payload, dict) else None
         api_result = payload
@@ -907,6 +1371,7 @@ def pet_detail(request, pet_id):
             "share_url": share_url,
             "is_saved": is_saved,
             "is_unavailable": is_unavailable,
+            "can_apply": can_apply,
         },
     )
 

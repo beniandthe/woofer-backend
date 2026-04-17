@@ -12,6 +12,13 @@ from adoption.api.views.interests_list import InterestsListView
 from adoption.api.views.applications_list import ApplicationsListView
 from adoption.api.views.auth import AuthLoginView, AuthLogoutView, AuthSignupView
 from adoption.api.views.pet_apply import PetApplyCreateView
+from adoption.api.views.application_review import ApplicationReviewActionView
+from adoption.api.views.profile_verification import (
+    ProfileVerificationAssetDeleteView,
+    ProfileFullVerificationSubmitView,
+    ProfileIdentityVerificationSubmitView,
+    ProfileVerificationAssetUploadView,
+)
 
 
 
@@ -21,6 +28,10 @@ urlpatterns = [
     path("auth/logout", AuthLogoutView.as_view(), name="v1-auth-logout"),
     path("me", MeView.as_view(), name="v1-me"),
     path("profile", ProfileView.as_view(), name="v1-profile"),
+    path("profile/verification-assets", ProfileVerificationAssetUploadView.as_view(), name="v1-profile-verification-assets"),
+    path("profile/verification-assets/<uuid:asset_id>", ProfileVerificationAssetDeleteView.as_view(), name="v1-profile-verification-assets-delete"),
+    path("profile/verification/id-submit", ProfileIdentityVerificationSubmitView.as_view(), name="v1-profile-verification-id-submit"),
+    path("profile/verification/full-submit", ProfileFullVerificationSubmitView.as_view(), name="v1-profile-verification-full-submit"),
     path("dashboard/home", HomeDashboardView.as_view(), name="v1-home-dashboard"),
     path("dashboard/listing-review", ListingReviewView.as_view(), name="v1-listing-review"),
     path("dashboard/enrichment-review", EnrichmentReviewView.as_view(), name="v1-enrichment-review"),
@@ -36,5 +47,10 @@ urlpatterns = [
     path("interests", InterestsListView.as_view(), name="v1-interests-list"),
     path("pets/<uuid:pet_id>/apply", PetApplyCreateView.as_view(), name="v1-pets-apply"),
     path("applications", ApplicationsListView.as_view()),
+    path(
+        "applications/<uuid:application_id>/review/<str:action>",
+        ApplicationReviewActionView.as_view(),
+        name="v1-application-review-action",
+    ),
 ]
 

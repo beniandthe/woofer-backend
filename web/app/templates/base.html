@@ -31,9 +31,9 @@
                     <a class="nav-link {% if request.path|starts_with:'/learn/' %}is-active{% endif %}" href="/learn/">Learn</a>
                     <a class="nav-link {% if request.path|starts_with:'/stories/' %}is-active{% endif %}" href="/stories/">Stories</a>
                     <a class="nav-link {% if request.path|starts_with:'/community/' %}is-active{% endif %}" href="/community/">Community</a>
+                    <a class="nav-link nav-link--account {% if request.path|starts_with:'/account/' %}is-active{% endif %}" href="/account/">Account</a>
 
                     {% if woofer_is_authenticated %}
-                    <span class="topnav__meta">{% if woofer_account %}{{ woofer_account.first_name|default:woofer_account.email }}{% else %}Account{% endif %}</span>
                     <form method="post" action="/logout/" class="topnav__form">
                         {% csrf_token %}
                         <button type="submit" class="nav-button">Sign out</button>

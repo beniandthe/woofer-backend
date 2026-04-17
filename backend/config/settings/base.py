@@ -55,6 +55,7 @@ WOOFER_AI_OPENAI_PHOTO_MODEL = os.getenv("WOOFER_AI_OPENAI_PHOTO_MODEL", "gpt-5.
 WOOFER_AI_OPENAI_PHOTO_REASONING_EFFORT = os.getenv("WOOFER_AI_OPENAI_PHOTO_REASONING_EFFORT", "low")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_API_BASE_URL = os.getenv("OPENAI_API_BASE_URL", "https://api.openai.com/v1")
+WOOFER_PUBLIC_API_BASE_URL = os.getenv("WOOFER_PUBLIC_API_BASE_URL", "http://127.0.0.1:8000")
 
 
 ALLOWED_HOSTS = [
@@ -145,6 +146,8 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 USE_X_FORWARDED_HOST = os.getenv("DJANGO_USE_X_FORWARDED_HOST", "0") == "1"

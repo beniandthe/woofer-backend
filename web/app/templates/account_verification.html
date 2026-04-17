@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Verification{% endblock %}
+
+{% block content %}
+    <section class="page-hero page-hero--center page-hero--narrow">
+        <p class="eyebrow">Verification</p>
+        <h1 class="page-title">Build a trusted application profile</h1>
+        <p class="page-subtitle">Woofer's mission to ensure that pets find their forever home is rooted in our assurance to organizations that forever parents can provide the care and love each listed pet deserves.</p>
+    </section>
+
+    {% if msg == "id_uploaded" %}
+    <div class="notice"><strong>ID uploaded.</strong> Your identity file is now on your account.</div>
+    {% elif msg == "id_removed" %}
+    <div class="notice"><strong>ID removed.</strong> Upload a new one whenever you are ready.</div>
+    {% elif msg == "residence_uploaded" %}
+    <div class="notice"><strong>Proof of residence uploaded.</strong> Woofer added it to your verification packet.</div>
+    {% elif msg == "residence_removed" %}
+    <div class="notice"><strong>Proof of residence removed.</strong> Upload a new file whenever you are ready.</div>
+    {% elif msg == "home_photo_uploaded" %}
+    <div class="notice"><strong>Home photo uploaded.</strong> Your home verification packet has been updated.</div>
+    {% elif msg == "home_photo_removed" %}
+    <div class="notice"><strong>Home photo removed.</strong> Add another one whenever you are ready.</div>
+    {% elif msg == "id_submitted" %}
+    <div class="notice"><strong>Identity verification submitted.</strong> Woofer will hold applications until that review is complete.</div>
+    {% elif msg == "full_submitted" %}
+    <div class="notice"><strong>Full verification submitted.</strong> Your stronger shelter packet is now queued for review.</div>
+    {% elif msg == "incomplete" %}
+    <div class="notice"><strong>Almost there.</strong> Add the missing details or uploads first.</div>
+    {% endif %}
+    {% if error_message %}
+    <div class="notice notice--error"><strong>{{ error_message }}</strong></div>
+    {% endif %}
+
+    <div class="stack">
+        <section class="panel panel--section stack verification-intro">
+            <div>
+                <h2 class="section-title">{{ setup.package.name }}</h2>
+            </div>
+            <div class="verification-summary">
+                <div class="verification-summary__item">
+                    <span class="verification-summary__label">Application</span>
+                    <strong class="verification-summary__value">{% if setup.can_apply %}Unlocked{% else %}Locked{% endif %}</strong>
+                </div>
+                <div class="verification-summary__item">
+                    <span class="verification-summary__label">Identity</span>
+                    <strong class="verification-summary__value">{{ setup.id_label }}</strong>
+                </div>
+                <div class="verification-summary__item">
+                    <span class="verification-summary__label">Full verification</span>
+                    <strong class="verification-summary__value">{{ setup.full_label }}</strong>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel panel--section stack">
+            <div>
+                <h2 class="section-title">Identity verification</h2>
+                <p class="section-copy">Upload one clear photo or scan of your ID.</p>
+            </div>
+
+            <div class="stack stack--compact">
+                <div class="account-status-row">
+                    <div class="account-status-row__copy">
+                        <strong>ID on file</strong>
+                        {% if setup.assets.id_document %}
+                        <div class="section-copy file-inline">
+                            <span>{{ setup.assets.id_document.original_name }}</span>
+                            <form method="post">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete_id_document" />
+                                <input type="hidden" name="asset_id" value="{{ setup.assets.id_document.asset_id }}" />
+                                <button type="submit" class="icon-button icon-button--danger" aria-label="Remove ID document">&times;</button>
+                            </form>
+                        </div>
+                        {% else %}
+                        <p class="section-copy">No ID uploaded yet.</p>
+                        {% endif %}
+                    </div>
+                    <span class="status-text {% if setup.assets.counts.id_document %}status-text--ready{% endif %}">{% if setup.assets.counts.id_document %}Ready{% else %}Needed{% endif %}</span>
+                </div>
+            </div>
+
+            <form method="post" enctype="multipart/form-data" class="verification-upload-stack">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="upload_id_document" />
+                <label class="verification-upload__field">
+                    Upload ID
+                    <input type="file" name="id_document" accept="image/*,.pdf" />
+                </label>
+                <button type="submit" class="button-link">Upload</button>
+            </form>
+        </section>
+
+        <section class="panel panel--section stack">
+            <div>
+                <h2 class="section-title">Full verification</h2>
+                <p class="section-copy">Add proof of residence and a few home photos.</p>
+            </div>
+
+            <div class="stack stack--compact">
+                {% for item in setup.readiness_items %}
+                <div class="account-status-row">
+                    <div class="account-status-row__copy">
+                        <strong>{{ item.label }}</strong>
+                    </div>
+                    <span class="status-text {% if item.ready %}status-text--ready{% endif %}">{% if item.ready %}Ready{% else %}Needed{% endif %}</span>
+                </div>
+                {% endfor %}
+                <div class="account-status-row">
+                    <div class="account-status-row__copy">
+                        <strong>Proof of residence</strong>
+                        {% if setup.assets.residence_proof %}
+                        <div class="section-copy file-inline">
+                            <span>{{ setup.assets.residence_proof.original_name }}</span>
+                            <form method="post">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete_residence_proof" />
+                                <input type="hidden" name="asset_id" value="{{ setup.assets.residence_proof.asset_id }}" />
+                                <button type="submit" class="icon-button icon-button--danger" aria-label="Remove proof of residence">&times;</button>
+                            </form>
+                        </div>
+                        {% else %}
+                        <p class="section-copy">No proof of residence uploaded yet.</p>
+                        {% endif %}
+                        <form method="post" enctype="multipart/form-data" class="verification-upload-stack">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="upload_residence_proof" />
+                            <label class="verification-upload__field">
+                                Upload proof of residence
+                                <input type="file" name="residence_proof" accept="image/*,.pdf" />
+                            </label>
+                            <button type="submit" class="button-link">Upload</button>
+                        </form>
+                        <ul class="detail-bullets detail-bullets--compact verification-note-list">
+                            <li>Utility bill in your name</li>
+                            <li>Signed lease</li>
+                        </ul>
+                    </div>
+                    <span class="status-text {% if setup.assets.counts.residence_proof %}status-text--ready{% endif %}">{% if setup.assets.counts.residence_proof %}Ready{% else %}Needed{% endif %}</span>
+                </div>
+                <div class="account-status-row">
+                    <div class="account-status-row__copy">
+                        <strong>Home photos</strong>
+                        <p class="section-copy">
+                            {% if setup.assets.counts.home_photos %}
+                            {{ setup.assets.counts.home_photos }} photo{{ setup.assets.counts.home_photos|pluralize }} on file.
+                            {% else %}
+                            No home photos uploaded yet.
+                            {% endif %}
+                        </p>
+                        <form method="post" enctype="multipart/form-data" class="verification-upload-stack">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="upload_home_photo" />
+                            <label class="verification-upload__field">
+                                Upload a home photo
+                                <input type="file" name="home_photo" accept="image/*" />
+                            </label>
+                            <button type="submit" class="button-link">Upload</button>
+                        </form>
+                        {% if setup.assets.home_photos %}
+                        <ul class="detail-bullets detail-bullets--files">
+                            {% for asset in setup.assets.home_photos %}
+                            <li>
+                                <div class="file-inline">
+                                    <span>{{ asset.original_name }}</span>
+                                    <form method="post">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_home_photo" />
+                                        <input type="hidden" name="asset_id" value="{{ asset.asset_id }}" />
+                                        <button type="submit" class="icon-button icon-button--danger" aria-label="Remove home photo">&times;</button>
+                                    </form>
+                                </div>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+                    </div>
+                    <span class="status-text {% if setup.assets.counts.home_photos %}status-text--ready{% endif %}">{% if setup.assets.counts.home_photos %}Ready{% else %}Needed{% endif %}</span>
+                </div>
+            </div>
+
+            <form method="post" class="toolbar verification-submit">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="submit_full" />
+                <button type="submit">Submit full verification</button>
+            </form>
+        </section>
+    </div>
+{% endblock %}

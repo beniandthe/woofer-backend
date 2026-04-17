@@ -1,6 +1,7 @@
 from unittest.mock import ANY, call, patch
 import uuid
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 
 from app.api_client import WooferAPIError
@@ -11,11 +12,41 @@ def _build_profile(*, zip_code="98101", open_to_foster=False):
         "ok": True,
         "data": {
             "home_type": "HOUSE",
+            "housing_status": "OWN",
             "has_kids": False,
             "has_dogs": True,
             "has_cats": False,
+            "phone_number": "",
+            "address_line_1": "",
+            "address_line_2": "",
+            "city": "",
+            "state_region": "",
             "activity_level": "MED",
             "experience_level": "SOME",
+            "work_schedule": "REMOTE",
+            "notify_new_matches": True,
+            "notify_application_updates": True,
+            "notify_liked_pet_updates": True,
+            "notify_woofer_tips": False,
+            "default_feed_mode": "best_match",
+            "play_landing_intro": True,
+            "reduced_motion": False,
+            "id_verification_status": "NOT_STARTED",
+            "housing_verification_status": "NOT_STARTED",
+            "verification_access_status": "NOT_REQUESTED",
+            "verification_payment_status": "NONE",
+            "verification_beta_requested_at": None,
+            "verification_assets": {
+                "id_document": None,
+                "residence_proof": None,
+                "home_photos": [],
+                "counts": {
+                    "id_document": 0,
+                    "residence_proof": 0,
+                    "home_photos": 0,
+                },
+            },
+            "can_apply": False,
             "home_postal_code": zip_code,
             "preferences": {
                 "preferred_species": ["DOG"],
@@ -153,6 +184,336 @@ class LandingAndAuthViewTests(TestCase):
         self.assertContains(response, "Children in the home")
         self.assertNotContains(response, 'aria-label="Primary"')
         mock_api_get.assert_called_once_with("/api/v1/profile", request=ANY)
+
+    @patch("app.views.api_get")
+    def test_account_page_get_renders_sections(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                },
+            },
+            _build_profile(),
+        ]
+
+        response = self.client.get("/account/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Your account")
+        self.assertContains(response, "Personal details")
+        self.assertContains(response, "Address")
+        self.assertContains(response, "Notification settings")
+        self.assertContains(response, "Verifications")
+        self.assertContains(response, "FAQ")
+        self.assertContains(response, "Default home feed")
+        self.assertContains(response, "account_tabs.js")
+        self.assertContains(response, "Open verification setup")
+        self.assertNotContains(response, "Home details")
+        mock_api_get.assert_has_calls(
+            [
+                call("/api/v1/me", request=ANY),
+                call("/api/v1/profile", request=ANY),
+            ]
+        )
+
+    @patch("app.views.api_get")
+    def test_account_verification_page_renders_readiness(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        ready_profile = _build_profile()
+        ready_profile["data"].update(
+            {
+                "phone_number": "206-555-0102",
+                "address_line_1": "123 Main St",
+                "city": "Seattle",
+                "state_region": "WA",
+                "verification_assets": {
+                    "id_document": None,
+                    "residence_proof": None,
+                    "home_photos": [],
+                    "counts": {"id_document": 0, "residence_proof": 0, "home_photos": 0},
+                },
+            }
+        )
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                },
+            },
+            ready_profile,
+            ready_profile,
+        ]
+
+        response = self.client.get("/account/verification/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Build a trusted application profile")
+        self.assertContains(response, "Woofer's mission to ensure that pets find their forever home")
+        self.assertContains(response, "Woofer Verified")
+        self.assertContains(response, "Upload proof of residence")
+        self.assertContains(response, "Utility bill in your name")
+        self.assertContains(response, "Signed lease")
+        self.assertContains(response, "Street address, city, state, and ZIP")
+        self.assertContains(response, "Locked")
+        self.assertNotContains(response, "This is the minimum step for sending an application.")
+
+    @patch("app.views.api_post")
+    @patch("app.views.api_get")
+    def test_account_verification_post_submits_identity_verification(self, mock_api_get, mock_api_post):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        ready_profile = _build_profile()
+        ready_profile["data"].update(
+            {
+                "phone_number": "206-555-0102",
+                "address_line_1": "123 Main St",
+                "city": "Seattle",
+                "state_region": "WA",
+                "verification_assets": {
+                    "id_document": {
+                        "asset_id": str(uuid.uuid4()),
+                        "original_name": "id.png",
+                    },
+                    "residence_proof": None,
+                    "home_photos": [],
+                    "counts": {"id_document": 1, "residence_proof": 0, "home_photos": 0},
+                },
+            }
+        )
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                },
+            },
+            ready_profile,
+            ready_profile,
+        ]
+        mock_api_post.return_value = {
+            "ok": True,
+            "data": {
+                **ready_profile["data"],
+                "id_verification_status": "IN_REVIEW",
+            },
+        }
+
+        response = self.client.post("/account/verification/", {"action": "submit_identity"})
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/account/verification/?msg=id_submitted")
+        mock_api_post.assert_called_once_with("/api/v1/profile/verification/id-submit", {}, request=ANY)
+
+    @patch("app.views.api_post_multipart")
+    @patch("app.views.api_get")
+    def test_account_verification_uploads_id_document(self, mock_api_get, mock_api_post_multipart):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        ready_profile = _build_profile()
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                },
+            },
+            ready_profile,
+            ready_profile,
+        ]
+        mock_api_post_multipart.return_value = ready_profile
+
+        upload = SimpleUploadedFile("id.png", b"id-image", content_type="image/png")
+        response = self.client.post(
+            "/account/verification/",
+            {"action": "upload_id_document", "id_document": upload},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/account/verification/?msg=id_uploaded")
+        mock_api_post_multipart.assert_called_once()
+
+    @patch("app.views.api_delete")
+    @patch("app.views.api_get")
+    def test_account_verification_removes_id_document(self, mock_api_get, mock_api_delete):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        asset_id = str(uuid.uuid4())
+        ready_profile = _build_profile()
+        ready_profile["data"]["verification_assets"] = {
+            "id_document": {
+                "asset_id": asset_id,
+                "original_name": "id.png",
+            },
+            "residence_proof": None,
+            "home_photos": [],
+            "counts": {"id_document": 1, "residence_proof": 0, "home_photos": 0},
+        }
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                },
+            },
+            ready_profile,
+        ]
+        mock_api_delete.return_value = ready_profile
+
+        response = self.client.post(
+            "/account/verification/",
+            {"action": "delete_id_document", "asset_id": asset_id},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/account/verification/?msg=id_removed")
+        mock_api_delete.assert_called_once_with(
+            f"/api/v1/profile/verification-assets/{asset_id}",
+            request=ANY,
+        )
+
+    @patch("app.views.api_put")
+    @patch("app.views.api_get")
+    def test_account_page_post_saves_account_and_profile(self, mock_api_get, mock_api_put):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                },
+            },
+            _build_profile(),
+        ]
+
+        response = self.client.post(
+            "/account/",
+            {
+                "first_name": "Amy",
+                "last_name": "Rivera",
+                "email": "amy@example.com",
+                "phone_number": "206-555-0102",
+                "address_line_1": "123 Main St",
+                "address_line_2": "Unit 2",
+                "city": "Seattle",
+                "state_region": "WA",
+                "home_postal_code": "98101",
+                "home_type": "HOUSE",
+                "housing_status": "OWN",
+                "work_schedule": "REMOTE",
+                "activity_level": "MED",
+                "experience_level": "SOME",
+                "has_dogs": "on",
+                "notify_new_matches": "on",
+                "notify_application_updates": "on",
+                "notify_liked_pet_updates": "on",
+                "default_feed_mode": "nearby",
+                "play_landing_intro": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/account/?msg=saved")
+        mock_api_put.assert_has_calls(
+            [
+                call(
+                    "/api/v1/me",
+                    {
+                        "first_name": "Amy",
+                        "last_name": "Rivera",
+                        "email": "amy@example.com",
+                    },
+                    request=ANY,
+                ),
+                call(
+                    "/api/v1/profile",
+                    {
+                        "home_type": "HOUSE",
+                        "housing_status": "OWN",
+                        "has_kids": False,
+                        "has_dogs": True,
+                        "has_cats": False,
+                        "phone_number": "206-555-0102",
+                        "address_line_1": "123 Main St",
+                        "address_line_2": "Unit 2",
+                        "city": "Seattle",
+                        "state_region": "WA",
+                        "home_postal_code": "98101",
+                        "work_schedule": "REMOTE",
+                        "activity_level": "MED",
+                        "experience_level": "SOME",
+                        "notify_new_matches": True,
+                        "notify_application_updates": True,
+                        "notify_liked_pet_updates": True,
+                        "notify_woofer_tips": False,
+                        "default_feed_mode": "nearby",
+                        "play_landing_intro": True,
+                        "reduced_motion": False,
+                        "preferences": {"preferred_species": ["DOG"], "preferred_sizes": ["M"], "preferred_age_groups": ["ADULT"], "max_distance_miles": 25, "open_to_foster": False},
+                    },
+                    request=ANY,
+                ),
+            ]
+        )
 
     @patch("app.views.api_put")
     @patch("app.views.api_get")
@@ -374,6 +735,23 @@ class HomeViewTests(TestCase):
         )
         self.assertContains(response, "Newest")
         self.assertContains(response, 'class="mode-tab is-active"')
+
+    @patch("app.views.api_get")
+    def test_home_uses_profile_default_feed_mode_when_query_is_absent(self, mock_api_get):
+        profile = _build_profile()
+        profile["data"]["default_feed_mode"] = "nearby"
+        mock_api_get.side_effect = [
+            _build_home_dashboard(),
+            profile,
+            {"ok": True, "data": {"items": [], "next_cursor": None}},
+            {"ok": True, "data": {"items": []}},
+        ]
+
+        response = self.client.get("/app/")
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_get.assert_any_call("/api/v1/pets", request=ANY, params={"limit": 3, "mode": "nearby"})
+        self.assertContains(response, "Nearby")
 
     @patch("app.views.api_get")
     def test_home_nearby_without_zip_falls_back_to_best_match(self, mock_api_get):
@@ -742,29 +1120,39 @@ class ApplicationJourneyViewTests(TestCase):
     @patch("app.views.api_get")
     def test_apply_pet_get_renders_message_form_and_process_details(self, mock_api_get):
         pet_id = str(uuid.uuid4())
-        mock_api_get.return_value = {
-            "ok": True,
-            "data": {
-                "pet_id": pet_id,
-                "name": "Mabel",
-                "apply_hint": "Finish the rescue questionnaire.",
-                "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
-                "adoption": {
-                    "fee": "$225",
-                    "requirements": ["Requires a yard", "Good with kids"],
-                    "apply_url": "https://example.org/apply",
-                    "adoption_url": "https://example.org/adopt",
-                    "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
-                    "meet_pets": "Meet pets on weekends by appointment.",
-                    "common_application_accepted": True,
+        profile = _build_profile()
+        profile["data"]["can_apply"] = True
+        mock_api_get.side_effect = [
+            profile,
+            {
+                "ok": True,
+                "data": {
+                    "pet_id": pet_id,
+                    "name": "Mabel",
+                    "apply_hint": "Finish the rescue questionnaire.",
+                    "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                    "adoption": {
+                        "fee": "$225",
+                        "requirements": ["Requires a yard", "Good with kids"],
+                        "apply_url": "https://example.org/apply",
+                        "adoption_url": "https://example.org/adopt",
+                        "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
+                        "meet_pets": "Meet pets on weekends by appointment.",
+                        "common_application_accepted": True,
+                    },
                 },
             },
-        }
+        ]
 
         response = self.client.get(f"/pets/{pet_id}/apply/")
 
         self.assertEqual(response.status_code, 200)
-        mock_api_get.assert_called_once_with(f"/api/v1/pets/{pet_id}", request=ANY)
+        mock_api_get.assert_has_calls(
+            [
+                call("/api/v1/profile", request=ANY),
+                call(f"/api/v1/pets/{pet_id}", request=ANY),
+            ]
+        )
         self.assertContains(response, "Reach out about Mabel")
         self.assertContains(response, "Add a note for the rescue")
         self.assertContains(response, "Adoption fee:")
@@ -776,6 +1164,8 @@ class ApplicationJourneyViewTests(TestCase):
     @patch("app.views.api_post")
     def test_apply_pet_renders_journey_and_related_matches(self, mock_api_post, mock_api_get):
         pet_id = uuid.uuid4()
+        profile = _build_profile()
+        profile["data"]["can_apply"] = True
         mock_api_post.return_value = {
             "ok": True,
             "data": {
@@ -819,43 +1209,46 @@ class ApplicationJourneyViewTests(TestCase):
                 },
             },
         }
-        mock_api_get.return_value = {
-            "ok": True,
-            "data": {
-                "items": [
-                    {
-                        "pet_id": str(uuid.uuid4()),
-                        "name": "Juniper",
-                        "species": "CAT",
-                        "age_group": "ADULT",
-                        "size": "S",
-                        "ai_description": "Curious and gentle.",
-                        "display": {
-                            "summary": "Curious and gentle.",
-                            "species_label": "Cat",
-                            "age_label": "Adult",
-                            "size_label": "Small",
+        mock_api_get.side_effect = [
+            profile,
+            {
+                "ok": True,
+                "data": {
+                    "items": [
+                        {
+                            "pet_id": str(uuid.uuid4()),
+                            "name": "Juniper",
+                            "species": "CAT",
+                            "age_group": "ADULT",
+                            "size": "S",
+                            "ai_description": "Curious and gentle.",
+                            "display": {
+                                "summary": "Curious and gentle.",
+                                "species_label": "Cat",
+                                "age_label": "Adult",
+                                "size_label": "Small",
+                            },
+                            "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
                         },
-                        "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
-                    },
-                    {
-                        "pet_id": str(uuid.uuid4()),
-                        "name": "Clover",
-                        "species": "DOG",
-                        "age_group": "YOUNG",
-                        "size": "M",
-                        "ai_description": "Steady and social.",
-                        "display": {
-                            "summary": "Steady and social.",
-                            "species_label": "Dog",
-                            "age_label": "Young",
-                            "size_label": "Medium",
+                        {
+                            "pet_id": str(uuid.uuid4()),
+                            "name": "Clover",
+                            "species": "DOG",
+                            "age_group": "YOUNG",
+                            "size": "M",
+                            "ai_description": "Steady and social.",
+                            "display": {
+                                "summary": "Steady and social.",
+                                "species_label": "Dog",
+                                "age_label": "Young",
+                                "size_label": "Medium",
+                            },
+                            "organization": {"name": "Second Chance", "location": "Tacoma, WA"},
                         },
-                        "organization": {"name": "Second Chance", "location": "Tacoma, WA"},
-                    },
-                ]
+                    ]
+                },
             },
-        }
+        ]
 
         response = self.client.post(
             f"/pets/{pet_id}/apply/",
@@ -868,7 +1261,12 @@ class ApplicationJourneyViewTests(TestCase):
             {"message": "We have a fenced yard and lots of time for decompression.", "payload": {}},
             request=ANY,
         )
-        mock_api_get.assert_called_once_with("/api/v1/pets", request=ANY, params={"limit": 6, "mode": "best_match"})
+        mock_api_get.assert_has_calls(
+            [
+                call("/api/v1/profile", request=ANY),
+                call("/api/v1/pets", request=ANY, params={"limit": 6, "mode": "best_match"}),
+            ]
+        )
         self.assertContains(response, "Mabel is now on your tracker")
         self.assertContains(response, "Finish the rescue")
         self.assertContains(response, "Keep a few good options in view")
@@ -883,31 +1281,67 @@ class ApplicationJourneyViewTests(TestCase):
     @patch("app.views.api_post")
     def test_apply_pet_rejects_message_longer_than_1000_chars(self, mock_api_post, mock_api_get):
         pet_id = uuid.uuid4()
-        mock_api_get.return_value = {
-            "ok": True,
-            "data": {
-                "pet_id": str(pet_id),
-                "name": "Mabel",
-                "apply_hint": "Finish the rescue questionnaire.",
-                "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
-                "adoption": {
-                    "fee": "$225",
-                    "requirements": ["Requires a yard"],
-                    "apply_url": "https://example.org/apply",
-                    "adoption_url": "",
-                    "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
-                    "meet_pets": "",
-                    "common_application_accepted": False,
+        profile = _build_profile()
+        profile["data"]["can_apply"] = True
+        mock_api_get.side_effect = [
+            profile,
+            {
+                "ok": True,
+                "data": {
+                    "pet_id": str(pet_id),
+                    "name": "Mabel",
+                    "apply_hint": "Finish the rescue questionnaire.",
+                    "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                    "adoption": {
+                        "fee": "$225",
+                        "requirements": ["Requires a yard"],
+                        "apply_url": "https://example.org/apply",
+                        "adoption_url": "",
+                        "process_overview": "Complete the rescue questionnaire and schedule a meet-and-greet.",
+                        "meet_pets": "",
+                        "common_application_accepted": False,
+                    },
                 },
             },
-        }
+        ]
 
         response = self.client.post(f"/pets/{pet_id}/apply/", {"message": "x" * 1001})
 
         self.assertEqual(response.status_code, 400)
         mock_api_post.assert_not_called()
-        mock_api_get.assert_called_once_with(f"/api/v1/pets/{pet_id}", request=ANY)
+        mock_api_get.assert_has_calls(
+            [
+                call("/api/v1/profile", request=ANY),
+                call(f"/api/v1/pets/{pet_id}", request=ANY),
+            ]
+        )
         self.assertContains(response, "Keep your note under 1000 characters", status_code=400)
+
+    @patch("app.views.api_get")
+    @patch("app.views.api_post")
+    def test_apply_pet_shows_verification_gate_when_applications_locked(self, mock_api_post, mock_api_get):
+        pet_id = uuid.uuid4()
+        profile = _build_profile()
+        profile["data"]["can_apply"] = False
+        mock_api_get.side_effect = [
+            profile,
+            {
+                "ok": True,
+                "data": {
+                    "pet_id": str(pet_id),
+                    "name": "Mabel",
+                    "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                    "adoption": {"fee": "$225", "requirements": [], "apply_url": "", "adoption_url": ""},
+                },
+            },
+        ]
+
+        response = self.client.get(f"/pets/{pet_id}/apply/")
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_post.assert_not_called()
+        self.assertContains(response, "Unlock applications for Mabel")
+        self.assertContains(response, "Finish verification")
 
     @patch("app.views.api_get")
     def test_applications_renders_dashboard_and_actions(self, mock_api_get):
@@ -1146,6 +1580,8 @@ class PetDetailViewTests(TestCase):
     @patch("app.views.api_get")
     def test_pet_detail_shows_remove_when_pet_is_saved(self, mock_api_get):
         pet_id = str(uuid.uuid4())
+        profile = _build_profile()
+        profile["data"]["can_apply"] = True
         mock_api_get.side_effect = [
             {
                 "ok": True,
@@ -1192,6 +1628,7 @@ class PetDetailViewTests(TestCase):
                 },
             },
             {"ok": True, "data": {"items": [{"pet": {"pet_id": pet_id}}]}},
+            profile,
         ]
 
         response = self.client.get(f"/pets/{pet_id}/")
@@ -1212,6 +1649,8 @@ class PetDetailViewTests(TestCase):
     @patch("app.views.api_get")
     def test_pet_detail_renders_inline_gallery_for_multiple_photos(self, mock_api_get):
         pet_id = str(uuid.uuid4())
+        profile = _build_profile()
+        profile["data"]["can_apply"] = True
         mock_api_get.side_effect = [
             {
                 "ok": True,
@@ -1254,6 +1693,7 @@ class PetDetailViewTests(TestCase):
                 },
             },
             {"ok": True, "data": {"items": []}},
+            profile,
         ]
 
         response = self.client.get(f"/pets/{pet_id}/")
@@ -1269,6 +1709,8 @@ class PetDetailViewTests(TestCase):
     @patch("app.views.api_get")
     def test_pet_detail_renders_short_profile_note_and_default_process(self, mock_api_get):
         pet_id = str(uuid.uuid4())
+        profile = _build_profile()
+        profile["data"]["can_apply"] = False
         mock_api_get.side_effect = [
             {
                 "ok": True,
@@ -1313,6 +1755,7 @@ class PetDetailViewTests(TestCase):
                 },
             },
             {"ok": True, "data": {"items": []}},
+            profile,
         ]
 
         response = self.client.get(f"/pets/{pet_id}/")

@@ -40,6 +40,7 @@ class ApplicationCreateResponseSerializer(serializers.ModelSerializer):
     applicant_message = serializers.SerializerMethodField()
     adoption = serializers.SerializerMethodField()
     journey = serializers.SerializerMethodField()
+    organization_review = serializers.SerializerMethodField()
 
     def get_journey(self, obj):
         return ApplicationJourneyService.build(obj)
@@ -49,6 +50,13 @@ class ApplicationCreateResponseSerializer(serializers.ModelSerializer):
 
     def get_adoption(self, obj):
         return ApplicationProcessService.build_for_pet(obj.pet, organization=obj.organization)
+
+    def get_organization_review(self, obj):
+        return {
+            "status": obj.organization_review_status,
+            "label": obj.organization_review_status.replace("_", " ").title(),
+            "reviewed_at": obj.organization_reviewed_at,
+        }
 
 
     class Meta:
@@ -67,6 +75,7 @@ class ApplicationCreateResponseSerializer(serializers.ModelSerializer):
             "pet_name",
             "applicant_message",
             "adoption",
+            "organization_review",
             "journey",
             "created_at",
         ]

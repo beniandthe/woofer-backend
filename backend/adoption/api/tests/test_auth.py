@@ -81,6 +81,37 @@ class AuthViewTests(TestCase):
         me_response = client.get("/api/v1/me")
         self.assertEqual(me_response.status_code, 200)
 
+    def test_me_put_updates_account_details_and_email_login(self):
+        user = User.objects.create_user(
+            username="alex@example.com",
+            email="alex@example.com",
+            password="secretpass123",
+            first_name="Alex",
+            last_name="Morgan",
+        )
+        client = APIClient()
+        client.force_authenticate(user=user)
+
+        response = client.put(
+            "/api/v1/me",
+            {
+                "first_name": "Avery",
+                "last_name": "Morgan",
+                "email": "avery@example.com",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = json.loads(response.content.decode("utf-8"))
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["data"]["first_name"], "Avery")
+        self.assertEqual(payload["data"]["email"], "avery@example.com")
+
+        user.refresh_from_db()
+        self.assertEqual(user.username, "avery@example.com")
+        self.assertEqual(user.email, "avery@example.com")
+
     def test_logout_clears_authenticated_session(self):
         User.objects.create_user(
             username="jordan@example.com",

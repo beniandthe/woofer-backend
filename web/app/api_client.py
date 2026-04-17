@@ -95,6 +95,22 @@ def _capture_backend_auth(request, response: requests.Response, *, account: Opti
         request.session.modified = True
 
 
+def _payload_account(payload: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(payload, dict):
+        return None
+
+    data = payload.get("data")
+    if isinstance(data, dict):
+        nested_user = data.get("user")
+        if isinstance(nested_user, dict):
+            return nested_user
+
+        if "email" in data and ("first_name" in data or "user_id" in data):
+            return data
+
+    return None
+
+
 def _backend_unreachable_payload(*, url: str, exc: Exception) -> Dict[str, Any]:
     return {
         "ok": False,
@@ -133,6 +149,8 @@ def _request(
     token: Optional[str] = None,
     params: Optional[Any] = None,
     json_body: Optional[dict] = None,
+    form_body: Optional[dict] = None,
+    files: Optional[dict] = None,
     include_dev_auth: bool = True,
 ) -> tuple[requests.Response, Dict[str, Any]]:
     url = f"{_base_url()}{path}"
@@ -154,6 +172,8 @@ def _request(
             cookies=_cookies(request),
             params=params,
             json=json_body,
+            data=form_body,
+            files=files,
             timeout=10,
         )
     except requests.RequestException as exc:
@@ -165,9 +185,7 @@ def _request(
         payload = _non_json_payload(text=response.text)
 
     if request is not None:
-        data = payload.get("data", {}) if isinstance(payload, dict) else {}
-        account = data.get("user") if isinstance(data, dict) else None
-        _capture_backend_auth(request, response, account=account if isinstance(account, dict) else None)
+        _capture_backend_auth(request, response, account=_payload_account(payload))
 
     if response.status_code >= 400 or (isinstance(payload, dict) and payload.get("ok") is False):
         raise WooferAPIError(response.status_code, payload)
@@ -182,6 +200,25 @@ def api_get(path: str, *, request=None, token: Optional[str] = None, params: Opt
 
 def api_post(path: str, body: dict, *, request=None, token: Optional[str] = None) -> Dict[str, Any]:
     _, payload = _request("POST", path, request=request, token=token, json_body=body)
+    return payload
+
+
+def api_post_multipart(
+    path: str,
+    *,
+    form_body: dict,
+    files: dict,
+    request=None,
+    token: Optional[str] = None,
+) -> Dict[str, Any]:
+    _, payload = _request(
+        "POST",
+        path,
+        request=request,
+        token=token,
+        form_body=form_body,
+        files=files,
+    )
     return payload
 
 

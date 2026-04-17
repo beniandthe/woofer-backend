@@ -1,12 +1,14 @@
 import json
 from django.db import connection
 from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from django.contrib.auth import get_user_model
 from adoption.api.serializers.profile import AdopterProfileSerializer
-from adoption.models import AdopterProfile
+from adoption.models import AdopterProfile, AdopterVerificationAsset
+from django.utils import timezone
 
 
 User = get_user_model()
@@ -40,6 +42,23 @@ class ProfileEndpointTests(TestCase):
         self.assertFalse(data["has_kids"])
         self.assertFalse(data["has_dogs"])
         self.assertFalse(data["has_cats"])
+        self.assertEqual(data["phone_number"], "")
+        self.assertEqual(data["address_line_1"], "")
+        self.assertEqual(data["city"], "")
+        self.assertTrue(data["notify_new_matches"])
+        self.assertTrue(data["notify_application_updates"])
+        self.assertEqual(data["default_feed_mode"], "best_match")
+        self.assertTrue(data["play_landing_intro"])
+        self.assertFalse(data["reduced_motion"])
+        self.assertEqual(data["id_verification_status"], "NOT_STARTED")
+        self.assertEqual(data["housing_verification_status"], "NOT_STARTED")
+        self.assertEqual(data["verification_access_status"], "NOT_REQUESTED")
+        self.assertEqual(data["verification_payment_status"], "NONE")
+        self.assertIsNone(data["verification_beta_requested_at"])
+        self.assertEqual(data["verification_assets"]["counts"]["id_document"], 0)
+        self.assertEqual(data["verification_assets"]["counts"]["residence_proof"], 0)
+        self.assertEqual(data["verification_assets"]["counts"]["home_photos"], 0)
+        self.assertFalse(data["can_apply"])
 
         self.assertEqual(data["preferences"], {})
 
@@ -50,7 +69,14 @@ class ProfileEndpointTests(TestCase):
             "home_type": "APARTMENT",
             "housing_status": "RENT",
             "has_cats": True,
+            "phone_number": "206-555-0102",
+            "address_line_1": "123 Main St",
+            "city": "Seattle",
+            "state_region": "WA",
             "work_schedule": "HYBRID",
+            "notify_woofer_tips": True,
+            "default_feed_mode": "nearby",
+            "reduced_motion": True,
             "preferences": {"max_distance_miles": 25},
         }
         resp = self.client.put("/api/v1/profile", body, format="json")
@@ -63,7 +89,14 @@ class ProfileEndpointTests(TestCase):
         self.assertEqual(data["home_type"], "APARTMENT")
         self.assertEqual(data["housing_status"], "RENT")
         self.assertTrue(data["has_cats"])
+        self.assertEqual(data["phone_number"], "206-555-0102")
+        self.assertEqual(data["address_line_1"], "123 Main St")
+        self.assertEqual(data["city"], "Seattle")
+        self.assertEqual(data["state_region"], "WA")
         self.assertEqual(data["work_schedule"], "HYBRID")
+        self.assertTrue(data["notify_woofer_tips"])
+        self.assertEqual(data["default_feed_mode"], "nearby")
+        self.assertTrue(data["reduced_motion"])
         self.assertEqual(data["preferences"]["max_distance_miles"], 25)
 
         # Unspecified fields should remain defaults
@@ -153,5 +186,111 @@ class ProfileEndpointTests(TestCase):
             data = AdopterProfileSerializer(profile).data
 
         self.assertEqual(data["user_id"], str(self.user.id))
-        self.assertEqual(len(captured), 0)
+        self.assertEqual(len(captured), 1)
+
+    def test_identity_verification_submit_sets_in_review_when_ready(self):
+        profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
+        self.user.first_name = "Amy"
+        self.user.last_name = "Rivera"
+        self.user.email = "amy@example.com"
+        self.user.username = "amy@example.com"
+        self.user.save()
+        profile.phone_number = "206-555-0102"
+        profile.save()
+
+        upload = SimpleUploadedFile("id.png", b"id-image", content_type="image/png")
+        upload_resp = self.client.post(
+            "/api/v1/profile/verification-assets",
+            {"kind": "ID_DOCUMENT", "file": upload},
+            format="multipart",
+        )
+        self.assertEqual(upload_resp.status_code, 200)
+
+        resp = self.client.post("/api/v1/profile/verification/id-submit", {}, format="json")
+        self.assertEqual(resp.status_code, 200)
+
+        payload = parse(resp)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["data"]["id_verification_status"], "IN_REVIEW")
+
+        profile.refresh_from_db()
+        self.assertEqual(profile.id_verification_status, "IN_REVIEW")
+
+    def test_identity_verification_submit_rejects_incomplete_profile(self):
+        resp = self.client.post("/api/v1/profile/verification/id-submit", {}, format="json")
+        self.assertEqual(resp.status_code, 400)
+
+        payload = parse(resp)
+        self.assertFalse(payload["ok"])
+        self.assertIn("verification", payload["error"]["details"])
+
+    def test_full_verification_submit_requires_profile_and_uploads(self):
+        profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
+        self.user.first_name = "Amy"
+        self.user.last_name = "Rivera"
+        self.user.email = "amy@example.com"
+        self.user.username = "amy@example.com"
+        self.user.save()
+        profile.phone_number = "206-555-0102"
+        profile.address_line_1 = "123 Main St"
+        profile.city = "Seattle"
+        profile.state_region = "WA"
+        profile.home_postal_code = "98101"
+        profile.housing_status = "OWN"
+        profile.work_schedule = "REMOTE"
+        profile.save()
+
+        residence = SimpleUploadedFile("lease.pdf", b"lease", content_type="application/pdf")
+        home_photo = SimpleUploadedFile("living-room.jpg", b"jpg", content_type="image/jpeg")
+        self.client.post(
+            "/api/v1/profile/verification-assets",
+            {"kind": "RESIDENCE_PROOF", "file": residence},
+            format="multipart",
+        )
+        self.client.post(
+            "/api/v1/profile/verification-assets",
+            {"kind": "HOME_PHOTO", "file": home_photo},
+            format="multipart",
+        )
+
+        resp = self.client.post("/api/v1/profile/verification/full-submit", {}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        payload = parse(resp)
+        self.assertEqual(payload["data"]["housing_verification_status"], "IN_REVIEW")
+
+    def test_home_photo_upload_rejects_non_image_file(self):
+        upload = SimpleUploadedFile("not-image.pdf", b"pdf", content_type="application/pdf")
+        resp = self.client.post(
+            "/api/v1/profile/verification-assets",
+            {"kind": "HOME_PHOTO", "file": upload},
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 400)
+        payload = parse(resp)
+        self.assertIn("file", payload["error"]["details"])
+
+    def test_verification_asset_delete_removes_file_and_resets_status(self):
+        profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
+        profile.id_verification_status = "IN_REVIEW"
+        profile.save(update_fields=["id_verification_status"])
+
+        upload = SimpleUploadedFile("id.png", b"id-image", content_type="image/png")
+        upload_resp = self.client.post(
+            "/api/v1/profile/verification-assets",
+            {"kind": "ID_DOCUMENT", "file": upload},
+            format="multipart",
+        )
+        self.assertEqual(upload_resp.status_code, 200)
+
+        asset = AdopterVerificationAsset.objects.get(profile=profile, kind="ID_DOCUMENT")
+        resp = self.client.delete(f"/api/v1/profile/verification-assets/{asset.asset_id}")
+
+        self.assertEqual(resp.status_code, 200)
+        payload = parse(resp)
+        self.assertTrue(payload["ok"])
+        self.assertIsNone(payload["data"]["verification_assets"]["id_document"])
+        self.assertEqual(payload["data"]["id_verification_status"], "NOT_STARTED")
+        self.assertFalse(
+            AdopterVerificationAsset.objects.filter(asset_id=asset.asset_id).exists()
+        )
 

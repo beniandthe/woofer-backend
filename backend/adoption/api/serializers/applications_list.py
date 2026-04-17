@@ -23,6 +23,7 @@ class ApplicationsListItemSerializer(serializers.ModelSerializer):
     applicant_message = serializers.SerializerMethodField()
     adoption = serializers.SerializerMethodField()
     journey = serializers.SerializerMethodField()
+    organization_review = serializers.SerializerMethodField()
 
     class Meta:
         model = Application
@@ -42,6 +43,7 @@ class ApplicationsListItemSerializer(serializers.ModelSerializer):
             "adoption",
             "pet",
             "handoff",
+            "organization_review",
             "journey",
         ]
 
@@ -90,3 +92,10 @@ class ApplicationsListItemSerializer(serializers.ModelSerializer):
 
     def get_journey(self, obj):
         return ApplicationJourneyService.build(obj)
+
+    def get_organization_review(self, obj):
+        return {
+            "status": obj.organization_review_status,
+            "label": obj.organization_review_status.replace("_", " ").title(),
+            "reviewed_at": obj.organization_reviewed_at,
+        }

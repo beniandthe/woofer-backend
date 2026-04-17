@@ -5,20 +5,30 @@
 {% block content %}
     {% if pet %}
     <section class="page-hero">
-        <p class="eyebrow">Say hello</p>
-        <h1 class="page-title">Reach out about {{ pet.name }}</h1>
+        <p class="eyebrow">{% if can_apply %}Say hello{% else %}Verification required{% endif %}</p>
+        <h1 class="page-title">{% if can_apply %}Reach out about {{ pet.name }}{% else %}Unlock applications for {{ pet.name }}{% endif %}</h1>
         <p class="page-subtitle">
+            {% if can_apply %}
             Woofer can send a short note to the rescue and keep the next steps easy to follow here. Before you send it, here's what we know so far.
+            {% else %}
+            Woofer only opens applications after identity verification, so shelters get serious, reviewable handoffs instead of surprise inbox floods.
+            {% endif %}
         </p>
     </section>
 
     <div class="detail-layout">
         <section class="panel panel--section stack">
             <div>
+                {% if can_apply %}
                 <h2 class="section-title">Add a note for the rescue</h2>
                 <p class="section-copy">A short note helps the rescue understand why this pet feels like a good fit for your home, timing, or experience.</p>
+                {% else %}
+                <h2 class="section-title">What needs to happen first</h2>
+                <p class="section-copy">Finish ID verification in your account, then come right back here. Full verification is optional, but it gives rescues a stronger picture of your home.</p>
+                {% endif %}
             </div>
 
+            {% if can_apply %}
             <form method="post" class="stack">
                 {% csrf_token %}
                 <label for="message"><strong>Your note</strong></label>
@@ -33,6 +43,18 @@
                     <a class="button secondary" href="/pets/{{ pet.pet_id }}/">Review pet again</a>
                 </div>
             </form>
+            {% else %}
+            <ul class="detail-bullets">
+                <li>Upload an ID to your verification page</li>
+                <li>Submit identity verification for review</li>
+                <li>Come back once Woofer unlocks applications on your account</li>
+            </ul>
+
+            <div class="actions">
+                <a class="button" href="/account/verification/">Finish verification</a>
+                <a class="button secondary" href="/pets/{{ pet.pet_id }}/">Review pet again</a>
+            </div>
+            {% endif %}
         </section>
 
         <aside class="panel detail-aside__panel stack">

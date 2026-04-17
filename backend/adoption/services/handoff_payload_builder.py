@@ -3,6 +3,7 @@ from typing import Dict, Any
 
 from adoption.models import Pet, Organization, AdopterProfile
 from adoption.services.application_process_service import ApplicationProcessService
+from adoption.services.user_verification_service import UserVerificationService
 
 
 class HandoffPayloadBuilder:
@@ -24,6 +25,7 @@ class HandoffPayloadBuilder:
         prefs = profile.preferences or {}
         payload = application_payload or {}
         applicant_message = (payload.get("message") or "").strip()
+        verification = UserVerificationService.build_handoff_verification(user, profile)
 
         return {
             "version": "v1",
@@ -48,20 +50,30 @@ class HandoffPayloadBuilder:
             "adopter": {
                 "user_id": str(user.id),
                 "username": getattr(user, "username", None),
+                "first_name": getattr(user, "first_name", None),
+                "last_name": getattr(user, "last_name", None),
                 "email": getattr(user, "email", None),
+                "phone_number": profile.phone_number,
                 "message": applicant_message,
                 "profile_snapshot": {
                     "home_type": profile.home_type,
+                    "housing_status": profile.housing_status,
                     "has_kids": profile.has_kids,
                     "has_dogs": profile.has_dogs,
                     "has_cats": profile.has_cats,
+                    "address_line_1": profile.address_line_1,
+                    "address_line_2": profile.address_line_2,
+                    "city": profile.city,
+                    "state_region": profile.state_region,
                     "activity_level": profile.activity_level,
                     "experience_level": profile.experience_level,
+                    "work_schedule": profile.work_schedule,
                     # keep preferences stable & explicit
                     "preferences": prefs,
                     # if present in serializer/model
                     "home_postal_code": getattr(profile, "home_postal_code", "") or "",
                 },
+                "verification": verification,
             },
             "application": {
                 "message": applicant_message,

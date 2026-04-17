@@ -15,11 +15,11 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
+from django.conf import settings
+from django.conf.urls.static import static
 from django.urls import path, include
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from adoption.api.views.profile import ProfileView
-from adoption.api.views.pet_apply import PetApplyCreateView
 class HealthView(APIView):
     authentication_classes = []
     permission_classes = []
@@ -32,4 +32,7 @@ urlpatterns = [
     path("api/health", HealthView.as_view()),
     path("api/v1/", include("adoption.api.urls")),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 

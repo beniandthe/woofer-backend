@@ -2,6 +2,7 @@ import logging
 from django.conf import settings
 from adoption.models import Interest, Application
 from django.utils import timezone
+from adoption.services.application_review_service import ApplicationReviewService
 
 logger = logging.getLogger(__name__)
 
@@ -66,16 +67,25 @@ class NotificationService:
                 or "An adopter"
             )
             applicant_message = (app.payload or {}).get("message", "")
+            seen_url = ApplicationReviewService.build_action_url(app, "seen")
+            under_review_url = ApplicationReviewService.build_action_url(app, "under-review")
 
             payload = dict(app.payload or {})
             payload["application_id"] = str(app.application_id)
             payload["email_status"] = app.email_status
+            payload["handoff_payload"] = app.handoff_payload
             payload["email_subject"] = f"{display_name} wants to adopt {pet.name} through Woofer"
+            payload["organization_actions"] = {
+                "seen_url": seen_url,
+                "under_review_url": under_review_url,
+            }
             payload["email_body"] = (
                 f"{display_name} wants to adopt {pet.name} through Woofer.\n\n"
                 f"Organization: {org.name}\n"
                 f"Applicant email: {getattr(user, 'email', '') or 'Not provided'}\n\n"
                 f"Applicant message:\n{applicant_message or 'No personal note provided.'}"
+                f"\n\nMark this application as seen:\n{seen_url}"
+                f"\n\nMark this application as under review:\n{under_review_url}"
             )
             logger.info("WooferApplicationEmailStub %s", payload)
 

@@ -4,6 +4,15 @@
       return false;
     }
 
+    const shell = document.querySelector(".landing-shell");
+    if (shell && shell.dataset.playIntro === "0") {
+      return false;
+    }
+
+    if (shell && shell.dataset.reducedMotion === "1") {
+      return false;
+    }
+
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       return false;
     }

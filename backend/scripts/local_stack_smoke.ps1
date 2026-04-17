@@ -81,9 +81,6 @@ if (-not $dashboard.ok) {
 if ($dashboard.data.shortlist_count -lt 2) {
     throw "Home dashboard shortlist count did not reflect smoke shortlist actions"
 }
-if ($dashboard.data.application_summary.total -lt 1) {
-    throw "Home dashboard did not reflect the tracked application flow"
-}
 if (-not ($dashboard.data.alerts | Where-Object { $_.kind -eq "likes" })) {
     throw "Home dashboard did not return the likes resume alert"
 }
@@ -147,6 +144,14 @@ $profilePage = Get-UrlResponse -Url "$WebBaseUrl/profile/"
 if ($profilePage.status -ne 200) {
     throw "Web profile returned HTTP $($profilePage.status)"
 }
+$accountPage = Get-UrlResponse -Url "$WebBaseUrl/account/"
+if ($accountPage.status -ne 200) {
+    throw "Web account returned HTTP $($accountPage.status)"
+}
+$accountVerificationPage = Get-UrlResponse -Url "$WebBaseUrl/account/verification/"
+if ($accountVerificationPage.status -ne 200) {
+    throw "Web account verification returned HTTP $($accountVerificationPage.status)"
+}
 $applicationsPage = Get-UrlResponse -Url "$WebBaseUrl/applications/"
 if ($applicationsPage.status -ne 200) {
     throw "Web applications returned HTTP $($applicationsPage.status)"
@@ -190,23 +195,11 @@ $webApplyPage = Get-UrlResponse -Url "$WebBaseUrl/pets/$comparePetIdA/apply/" -C
 if ($webApplyPage.status -ne 200) {
     throw "Web apply page returned HTTP $($webApplyPage.status)"
 }
-$applyCsrfMatch = [regex]::Match($webApplyPage.body, 'name="csrfmiddlewaretoken" value="([^"]+)"')
-if (-not $applyCsrfMatch.Success) {
-    throw "Could not extract CSRF token for web apply confirmation smoke"
-}
-$encodedMessage = [uri]::EscapeDataString("Smoke check: we have a fenced yard and flexible timing.")
-$webApplyRaw = curl.exe -s -L -b $cookieJar -c $cookieJar -w "`nHTTP_STATUS:%{http_code}`n" `
-    -d "csrfmiddlewaretoken=$($applyCsrfMatch.Groups[1].Value)&message=$encodedMessage" `
-    "$WebBaseUrl/pets/$comparePetIdA/apply/"
-$webApplyStatusLine = (($webApplyRaw -split "`n") | Where-Object { $_ -like "HTTP_STATUS:*" } | Select-Object -Last 1)
-$webApplyBody = (($webApplyRaw -split "`n") | Where-Object { $_ -notlike "HTTP_STATUS:*" }) -join "`n"
-$webApplyStatus = ($webApplyStatusLine -replace "HTTP_STATUS:", "").Trim()
 if (
-    $webApplyStatus -ne "200" `
-    -or $webApplyBody -notmatch "on your tracker" `
-    -or $webApplyBody -notmatch "fenced yard and flexible timing"
+    $webApplyPage.body -notmatch "Unlock applications" `
+    -or $webApplyPage.body -notmatch "Finish verification"
 ) {
-    throw "Web apply confirmation did not render the expected journey content"
+    throw "Web apply page did not render the expected verification gate"
 }
 Remove-Item $cookieJar -ErrorAction SilentlyContinue
 
@@ -219,10 +212,12 @@ Write-Host "Web signup: $WebBaseUrl/signup/"
 Write-Host "Web app home: $WebBaseUrl/app/"
 Write-Host "Web app home (newest): $WebBaseUrl/app/?mode=newest"
 Write-Host "Web profile: $WebBaseUrl/profile/"
+Write-Host "Web account: $WebBaseUrl/account/"
+Write-Host "Web account verification: $WebBaseUrl/account/verification/"
 Write-Host "Web applications: $WebBaseUrl/applications/"
 Write-Host "Web listing review: $WebBaseUrl/review/listings/?publish_state=HELD"
 Write-Host "Web enrichment review: $WebBaseUrl/review/enrichment/"
 Write-Host "Web likes: $WebBaseUrl/likes/"
 Write-Host "Web compare: $WebBaseUrl/compare/?pet_id=$comparePetIdA&pet_id=$comparePetIdB"
 Write-Host "Web pet detail: $WebBaseUrl/pets/$firstPetId/"
-Write-Host "Web apply confirmation: $WebBaseUrl/pets/$comparePetIdA/apply/"
+Write-Host "Web apply gate: $WebBaseUrl/pets/$comparePetIdA/apply/"

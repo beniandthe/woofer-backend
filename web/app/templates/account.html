@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Account{% endblock %}
+
+{% block content %}
+    <section class="page-hero">
+        <p class="eyebrow">Account</p>
+        <h1 class="page-title">Your account</h1>
+        <p class="page-subtitle">Keep the essentials current and your application flow ready.</p>
+    </section>
+
+    {% if msg %}
+    <div class="notice"><strong>{{ msg|title }}</strong></div>
+    {% endif %}
+    {% if error_message %}
+    <div class="notice notice--error"><strong>{{ error_message }}</strong></div>
+    {% endif %}
+
+    <form method="post" class="account-shell" data-account-tabs>
+        {% csrf_token %}
+
+        <aside class="account-sidebar">
+            <div class="account-sidebar__intro">
+                <h2 class="section-title section-title--compact">Account</h2>
+            </div>
+
+            <nav class="account-tabs" aria-label="Account sections">
+                <button type="button" class="account-tab is-active" data-account-tab="personal">Personal</button>
+                <button type="button" class="account-tab" data-account-tab="address">Address</button>
+                <button type="button" class="account-tab" data-account-tab="notifications">Notifications</button>
+                <button type="button" class="account-tab" data-account-tab="settings">App settings</button>
+                <button type="button" class="account-tab" data-account-tab="verification">Verifications</button>
+                <button type="button" class="account-tab" data-account-tab="faq">FAQ</button>
+            </nav>
+
+            <div class="account-sidebar__footer">
+                <button type="submit">Save changes</button>
+            </div>
+        </aside>
+
+        <div class="account-panels">
+            <section id="account-personal" class="account-panel is-active" data-account-panel="personal">
+                <div class="stack">
+                    <div>
+                        <h2 class="section-title">Personal details</h2>
+                        <p class="section-copy">The basics rescues expect to see.</p>
+                    </div>
+                    <div class="field-grid">
+                        <label>
+                            First name
+                            <input type="text" name="first_name" value="{{ account.first_name|default:'' }}" required />
+                        </label>
+                        <label>
+                            Last name
+                            <input type="text" name="last_name" value="{{ account.last_name|default:'' }}" required />
+                        </label>
+                        <label>
+                            Email
+                            <input type="email" name="email" value="{{ account.email|default:'' }}" required />
+                        </label>
+                        <label>
+                            Phone
+                            <input type="text" name="phone_number" value="{{ profile.phone_number|default:'' }}" />
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <section id="account-address" class="account-panel" data-account-panel="address" hidden>
+                <div class="stack">
+                    <div>
+                        <h2 class="section-title">Address</h2>
+                        <p class="section-copy">Private to Woofer. Used for verification and rescue handoff.</p>
+                    </div>
+                    <div class="field-grid">
+                        <label class="field-grid__wide">
+                            Address line 1
+                            <input type="text" name="address_line_1" value="{{ profile.address_line_1|default:'' }}" />
+                        </label>
+                        <label class="field-grid__wide">
+                            Address line 2
+                            <input type="text" name="address_line_2" value="{{ profile.address_line_2|default:'' }}" />
+                        </label>
+                        <label>
+                            City
+                            <input type="text" name="city" value="{{ profile.city|default:'' }}" />
+                        </label>
+                        <label>
+                            State / Region
+                            <input type="text" name="state_region" value="{{ profile.state_region|default:'' }}" />
+                        </label>
+                        <label>
+                            ZIP / Postal code
+                            <input type="text" name="home_postal_code" value="{{ profile.home_postal_code|default:'' }}" />
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <section id="account-notifications" class="account-panel" data-account-panel="notifications" hidden>
+                <div class="stack">
+                    <div>
+                        <h2 class="section-title">Notification settings</h2>
+                        <p class="section-copy">Keep what matters. Quiet what doesn't.</p>
+                    </div>
+                    <div class="choice-chips">
+                        <label class="checkbox-row checkbox-row--quiet"><input type="checkbox" name="notify_new_matches" {% if profile.notify_new_matches %}checked{% endif %} /> New matches</label>
+                        <label class="checkbox-row checkbox-row--quiet"><input type="checkbox" name="notify_application_updates" {% if profile.notify_application_updates %}checked{% endif %} /> Application updates</label>
+                        <label class="checkbox-row checkbox-row--quiet"><input type="checkbox" name="notify_liked_pet_updates" {% if profile.notify_liked_pet_updates %}checked{% endif %} /> Updates on liked pets</label>
+                        <label class="checkbox-row checkbox-row--quiet"><input type="checkbox" name="notify_woofer_tips" {% if profile.notify_woofer_tips %}checked{% endif %} /> Woofer tips and product notes</label>
+                    </div>
+                </div>
+            </section>
+
+            <section id="account-settings" class="account-panel" data-account-panel="settings" hidden>
+                <div class="stack">
+                    <div>
+                        <h2 class="section-title">App settings</h2>
+                        <p class="section-copy">A few defaults for how Woofer feels on return.</p>
+                    </div>
+                    <div class="field-grid">
+                        <label>
+                            Default home feed
+                            <select name="default_feed_mode">
+                                {% for mode in feed_modes %}
+                                <option value="{{ mode.value }}" {% if profile.default_feed_mode == mode.value %}selected{% endif %}>{{ mode.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </label>
+                    </div>
+                    <div class="choice-chips">
+                        <label class="checkbox-row checkbox-row--quiet"><input type="checkbox" name="play_landing_intro" {% if profile.play_landing_intro %}checked{% endif %} /> Play the Woofer intro on public entry</label>
+                        <label class="checkbox-row checkbox-row--quiet"><input type="checkbox" name="reduced_motion" {% if profile.reduced_motion %}checked{% endif %} /> Prefer reduced motion</label>
+                    </div>
+                </div>
+            </section>
+
+            <section id="account-verification" class="account-panel" data-account-panel="verification" hidden>
+                <div class="stack">
+                    <div>
+                        <h2 class="section-title">Verifications</h2>
+                        <p class="section-copy">Identity first. Home context second.</p>
+                    </div>
+                    <div class="stack stack--compact">
+                        {% for item in verification_items %}
+                        <div class="account-status-row">
+                            <div class="account-status-row__copy">
+                                <strong>{{ item.label }}</strong>
+                                <p class="section-copy">{{ item.copy }}</p>
+                            </div>
+                            <span class="status-text {% if item.tone == 'action-required' %}status-text--ready{% elif item.tone == 'waiting' %}status-text--waiting{% endif %}">{{ item.status }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="toolbar">
+                        <a class="button secondary" href="/account/verification/">Open verification setup</a>
+                    </div>
+                </div>
+            </section>
+
+            <section id="account-faq" class="account-panel" data-account-panel="faq" hidden>
+                <div class="stack">
+                    <div>
+                        <h2 class="section-title">FAQ</h2>
+                        <p class="section-copy">Quick answers.</p>
+                    </div>
+                    <div class="faq-list">
+                        {% for item in faq_items %}
+                        <details class="faq-item">
+                            <summary>{{ item.question }}</summary>
+                            <p>{{ item.answer }}</p>
+                        </details>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+        </div>
+    </form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/account_tabs.js" defer></script>
+{% endblock %}

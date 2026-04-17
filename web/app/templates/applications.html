@@ -64,6 +64,9 @@
                     {% if app.applicant_message %}
                     <p class="detail-paragraph"><strong>Your note:</strong> {{ app.applicant_message }}</p>
                     {% endif %}
+                    {% if app.organization_review %}
+                    <p class="detail-paragraph"><strong>Rescue status:</strong> {{ app.organization_review.label }}</p>
+                    {% endif %}
 
                     {% if app.adoption.fee %}
                     <p class="detail-paragraph"><strong>Adoption fee:</strong> {{ app.adoption.fee }}</p>

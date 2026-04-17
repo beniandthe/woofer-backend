@@ -4,6 +4,16 @@ from django.db import models
 from django.utils import timezone
 
 
+def verification_asset_upload_to(instance, filename):
+    extension = ""
+    if "." in filename:
+        extension = filename[filename.rfind(".") :]
+    return (
+        f"verification/{instance.profile.user_id}/"
+        f"{instance.kind.lower()}/{uuid.uuid4().hex}{extension}"
+    )
+
+
 class PetQuerySet(models.QuerySet):
     def with_card_context(self):
         return self.select_related("organization", "risk", "ai_enrichment")
@@ -107,6 +117,8 @@ class ApplicationQuerySet(models.QuerySet):
                 "pet_id",
                 "organization_id",
                 "email_status",
+                "organization_review_status",
+                "organization_reviewed_at",
                 "payload",
                 "handoff_payload",
                 "created_at",
@@ -526,6 +538,28 @@ class AdopterProfile(models.Model):
         SHIFT = "SHIFT"
         OTHER = "OTHER"
 
+    class DefaultFeedMode(models.TextChoices):
+        BEST_MATCH = "best_match"
+        NEWEST = "newest"
+        OVERLOOKED = "overlooked"
+        NEARBY = "nearby"
+
+    class VerificationStatus(models.TextChoices):
+        NOT_STARTED = "NOT_STARTED"
+        IN_REVIEW = "IN_REVIEW"
+        VERIFIED = "VERIFIED"
+
+    class VerificationAccessStatus(models.TextChoices):
+        NOT_REQUESTED = "NOT_REQUESTED"
+        REQUESTED = "REQUESTED"
+        INVITED = "INVITED"
+        ACTIVE = "ACTIVE"
+
+    class VerificationPaymentStatus(models.TextChoices):
+        NONE = "NONE"
+        PENDING = "PENDING"
+        PAID = "PAID"
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -545,6 +579,11 @@ class AdopterProfile(models.Model):
     has_kids = models.BooleanField(default=False)
     has_dogs = models.BooleanField(default=False)
     has_cats = models.BooleanField(default=False)
+    phone_number = models.CharField(max_length=32, blank=True, default="")
+    address_line_1 = models.CharField(max_length=255, blank=True, default="")
+    address_line_2 = models.CharField(max_length=255, blank=True, default="")
+    city = models.CharField(max_length=120, blank=True, default="")
+    state_region = models.CharField(max_length=120, blank=True, default="")
     home_postal_code = models.CharField(max_length=20, blank=True, default="")
     work_schedule = models.CharField(
         max_length=20,
@@ -561,12 +600,69 @@ class AdopterProfile(models.Model):
         choices=ExperienceLevel.choices,
         default=ExperienceLevel.SOME,
     )
+    notify_new_matches = models.BooleanField(default=True)
+    notify_application_updates = models.BooleanField(default=True)
+    notify_liked_pet_updates = models.BooleanField(default=True)
+    notify_woofer_tips = models.BooleanField(default=False)
+    default_feed_mode = models.CharField(
+        max_length=20,
+        choices=DefaultFeedMode.choices,
+        default=DefaultFeedMode.BEST_MATCH,
+    )
+    play_landing_intro = models.BooleanField(default=True)
+    reduced_motion = models.BooleanField(default=False)
+    id_verification_status = models.CharField(
+        max_length=20,
+        choices=VerificationStatus.choices,
+        default=VerificationStatus.NOT_STARTED,
+    )
+    housing_verification_status = models.CharField(
+        max_length=20,
+        choices=VerificationStatus.choices,
+        default=VerificationStatus.NOT_STARTED,
+    )
+    verification_access_status = models.CharField(
+        max_length=20,
+        choices=VerificationAccessStatus.choices,
+        default=VerificationAccessStatus.NOT_REQUESTED,
+    )
+    verification_payment_status = models.CharField(
+        max_length=20,
+        choices=VerificationPaymentStatus.choices,
+        default=VerificationPaymentStatus.NONE,
+    )
+    verification_beta_requested_at = models.DateTimeField(null=True, blank=True)
 
     preferences = models.JSONField(default=dict, blank=True)
     last_home_visit_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class AdopterVerificationAsset(models.Model):
+    class Kind(models.TextChoices):
+        ID_DOCUMENT = "ID_DOCUMENT"
+        RESIDENCE_PROOF = "RESIDENCE_PROOF"
+        HOME_PHOTO = "HOME_PHOTO"
+
+    asset_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    profile = models.ForeignKey(
+        AdopterProfile,
+        on_delete=models.CASCADE,
+        related_name="verification_assets",
+    )
+    kind = models.CharField(max_length=32, choices=Kind.choices)
+    file = models.FileField(upload_to=verification_asset_upload_to)
+    original_name = models.CharField(max_length=255, blank=True, default="")
+    content_type = models.CharField(max_length=120, blank=True, default="")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["kind", "-uploaded_at"]),
+            models.Index(fields=["profile", "kind"]),
+        ]
 
 
 class Interest(models.Model):
@@ -604,6 +700,11 @@ class Application(models.Model):
     class EmailStatus(models.TextChoices):
         SENT = "SENT"
         FAILED = "FAILED"
+
+    class OrganizationReviewStatus(models.TextChoices):
+        NEW = "NEW"
+        SEEN = "SEEN"
+        UNDER_REVIEW = "UNDER_REVIEW"
         
     application_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     objects = ApplicationQuerySet.as_manager()
@@ -612,6 +713,12 @@ class Application(models.Model):
     pet = models.ForeignKey(Pet, on_delete=models.CASCADE, related_name="applications")
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="applications")
     email_status = models.CharField(max_length=10, choices=EmailStatus.choices, default=EmailStatus.SENT,)
+    organization_review_status = models.CharField(
+        max_length=20,
+        choices=OrganizationReviewStatus.choices,
+        default=OrganizationReviewStatus.NEW,
+    )
+    organization_reviewed_at = models.DateTimeField(null=True, blank=True)
     payload = models.JSONField(default=dict, blank=True)  # adopter entered fields for handoff
     profile_snapshot = models.JSONField(default=dict, blank=True)
     handoff_payload = models.JSONField(default=dict, blank=True)

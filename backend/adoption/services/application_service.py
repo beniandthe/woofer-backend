@@ -3,8 +3,8 @@ from rest_framework.exceptions import ValidationError, NotFound
 
 from adoption.models import Application, Pet
 from adoption.services.notification_service import NotificationService
-from adoption.services.user_profile_service import UserProfileService
 from adoption.services.handoff_payload_builder import HandoffPayloadBuilder
+from adoption.services.user_verification_service import UserVerificationService
 
 
 class ApplicationService:
@@ -26,8 +26,8 @@ class ApplicationService:
             if str(pet.organization.organization_id) != str(organization_id):
                 raise ValidationError({"organization_id": ["does not match pet.organization"]})
 
-        # Profile snapshot at apply time
-        profile = UserProfileService.get_or_create_profile(user)
+        # Applying is gated behind identity verification so rescues only get serious handoffs.
+        profile = UserVerificationService.assert_can_apply(user)
         profile_snapshot = {
             "home_type": profile.home_type,
             "has_kids": profile.has_kids,

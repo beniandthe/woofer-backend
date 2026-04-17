@@ -2,7 +2,7 @@ import json
 from django.test import TestCase
 from rest_framework.test import APIClient
 from accounts.models import User
-from adoption.models import Organization, Pet
+from adoption.models import Organization, Pet, AdopterProfile, Application
 from django.utils import timezone
 
 class ApplicationsTests(TestCase):
@@ -38,7 +38,13 @@ class ApplicationsTests(TestCase):
             temperament_tags=[],
         )
 
+    def _mark_user_verified(self):
+        profile, _ = AdopterProfile.objects.get_or_create(user=self.user)
+        profile.id_verification_status = AdopterProfile.VerificationStatus.VERIFIED
+        profile.save(update_fields=["id_verification_status"])
+
     def test_create_application_is_enveloped_and_idempotent(self):
+        self._mark_user_verified()
         client = APIClient()
         client.force_authenticate(user=self.user)
 
@@ -62,6 +68,7 @@ class ApplicationsTests(TestCase):
         self.assertEqual(app_id_1, app_id_2)
 
     def test_application_rejects_org_mismatch(self):
+        self._mark_user_verified()
         client = APIClient()
         client.force_authenticate(user=self.user)
 
@@ -108,3 +115,38 @@ class ApplicationsTests(TestCase):
         )
 
         self.assertEqual(resp.status_code, 404)
+
+    def test_application_rejects_user_without_verified_identity(self):
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.post(
+            f"/api/v1/pets/{self.pet.pet_id}/apply",
+            {"payload": {}},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 400)
+        payload = json.loads(resp.content.decode("utf-8"))
+        self.assertIn("verification", payload["error"]["details"])
+
+    def test_org_review_link_marks_application_under_review(self):
+        self._mark_user_verified()
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+        create = client.post(
+            f"/api/v1/pets/{self.pet.pet_id}/apply",
+            {"payload": {}},
+            format="json",
+        )
+        self.assertEqual(create.status_code, 200)
+        application_id = json.loads(create.content.decode("utf-8"))["data"]["application_id"]
+
+        application = Application.objects.get(application_id=application_id)
+        review = self.client.get(
+            f"/api/v1/applications/{application.application_id}/review/under-review"
+        )
+
+        self.assertEqual(review.status_code, 200)
+        application.refresh_from_db()
+        self.assertEqual(application.organization_review_status, Application.OrganizationReviewStatus.UNDER_REVIEW)

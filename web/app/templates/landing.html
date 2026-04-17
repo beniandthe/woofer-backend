@@ -17,7 +17,7 @@
     </div>
 </div>
 
-<div class="landing-shell">
+<div class="landing-shell" data-play-intro="{% if play_landing_intro %}1{% else %}0{% endif %}" data-reduced-motion="{% if reduce_motion %}1{% else %}0{% endif %}">
 {% if request.GET.msg == "signed_out" %}
 <div class="notice"><strong>Signed out.</strong> Your Woofer account is still here whenever you want to pick the search back up.</div>
 {% endif %}

@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
 
-from adoption.models import Organization, Pet
+from adoption.models import AdopterProfile, Organization, Pet
 
 User = get_user_model()
 
@@ -45,7 +45,13 @@ class ApplyContractTests(TestCase):
             adoption_requirements=["Requires a yard"],
         )
 
+    def _mark_user_verified(self):
+        profile, _ = AdopterProfile.objects.get_or_create(user=self.user)
+        profile.id_verification_status = AdopterProfile.VerificationStatus.VERIFIED
+        profile.save(update_fields=["id_verification_status"])
+
     def test_apply_response_is_enveloped_and_has_required_fields(self):
+        self._mark_user_verified()
         client = APIClient()
         client.force_authenticate(user=self.user)
 
@@ -96,3 +102,18 @@ class ApplyContractTests(TestCase):
         self.assertEqual(data["organization_contact_email"], self.org.contact_email)
         self.assertEqual(data["journey"]["stage"], "COMPLETE_RESCUE_FORM")
         self.assertEqual(data["journey"]["tone"], "action_required")
+
+    def test_apply_requires_verified_identity(self):
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.post(
+            f"/api/v1/pets/{self.pet.pet_id}/apply",
+            data={"message": "I would love to adopt.", "payload": {}},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 400)
+        payload = json.loads(resp.content.decode("utf-8"))
+        self.assertFalse(payload["ok"])
+        self.assertIn("verification", payload["error"]["details"])

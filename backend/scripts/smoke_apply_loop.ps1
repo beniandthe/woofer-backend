@@ -30,13 +30,11 @@ $petId = $pets.data.items[0].pet_id
 Write-Host "Using pet_id=$petId"
 Write-Host ""
 
-Write-Host "Smoke: POST /api/v1/pets/$petId/apply"
+Write-Host "Smoke: POST /api/v1/pets/$petId/apply expects verification gate"
 $applyUrl = "$BaseUrl/api/v1/pets/$petId/apply"
 
 $tmpJson = Join-Path $env:TEMP "woofer_apply_body.json"
-
-# Write JSON as UTF-8 WITHOUT BOM
-[System.IO.File]::WriteAllText($tmpJson, '{"message":"I have a flexible schedule and fenced yard.","payload":{}}', (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText($tmpJson, '{"message":"Smoke check application.","payload":{}}', (New-Object System.Text.UTF8Encoding($false)))
 
 $applyRaw = curl.exe -s -w "`nHTTP_STATUS:%{http_code}`n" `
   -H "X-Woofer-Dev-User: $DevUser" `
@@ -47,51 +45,22 @@ $applyRaw = curl.exe -s -w "`nHTTP_STATUS:%{http_code}`n" `
 
 Remove-Item $tmpJson -ErrorAction SilentlyContinue
 
-
-
 $applyHttp = (($applyRaw -split "`n") | Where-Object { $_ -like "HTTP_STATUS:*" } | Select-Object -Last 1) -replace "HTTP_STATUS:", ""
 $applyBody = (($applyRaw -split "`n") | Where-Object { $_ -notlike "HTTP_STATUS:*" }) -join "`n"
 
-if ($applyHttp.Trim() -ne "200") {
-  Write-Host "HTTP/1.1 $($applyHttp.Trim()) (apply)"
+if ($applyHttp.Trim() -ne "400") {
+  Write-Host "HTTP/1.1 $($applyHttp.Trim()) (apply gate)"
   Write-Host $applyBody
-  throw "Apply HTTP $applyHttp"
+  throw "Apply gate HTTP $applyHttp"
 }
-
-Write-Host "HTTP/1.1 200 OK"
 
 $apply = $applyBody | ConvertFrom-Json
-if (-not $apply.ok) {
+if (-not $apply.error.details.verification) {
   Write-Host $applyBody
-  throw "Apply not ok"
+  throw "Expected verification error details in apply gate response"
 }
 
-if (-not $apply.data.application_id) { throw "Missing data.application_id" }
-if ($null -eq $apply.data.apply_url) { throw "Missing data.apply_url" }
-if ($null -eq $apply.data.apply_hint) { throw "Missing data.apply_hint" }
-if ($null -eq $apply.data.payload) { throw "Missing data.payload" }
-if ($null -eq $apply.data.applicant_message) { throw "Missing data.applicant_message" }
-if ($null -eq $apply.data.adoption) { throw "Missing data.adoption" }
-if (-not $apply.data.journey.stage) { throw "Missing data.journey.stage" }
-if (-not $apply.data.journey.label) { throw "Missing data.journey.label" }
-if (-not $apply.data.journey.checklist -or $apply.data.journey.checklist.Count -lt 1) {
-  throw "Missing data.journey.checklist"
-}
-
+Write-Host "HTTP/1.1 400 Verification Required"
 Write-Host ""
-Write-Host "JSON envelope:"
-Write-Host '"ok": true'
-Write-Host '"data.application_id" present'
-Write-Host '"data.apply_url" present'
-Write-Host '"data.apply_hint" present'
-Write-Host '"data.payload" present'
-Write-Host '"data.applicant_message" present'
-Write-Host '"data.journey.stage" present'
-Write-Host ""
-Write-Host "OK:"
-Write-Host " application_id = $($apply.data.application_id)"
-Write-Host " email_status   = $($apply.data.email_status)"
-Write-Host " apply_url      = $($apply.data.apply_url)"
-Write-Host " apply_hint     = $($apply.data.apply_hint)"
-Write-Host " applicant_note = $($apply.data.applicant_message)"
-Write-Host " journey_stage  = $($apply.data.journey.stage)"
+Write-Host "Apply gate is active:"
+Write-Host " verification message = $($apply.error.details.verification)"

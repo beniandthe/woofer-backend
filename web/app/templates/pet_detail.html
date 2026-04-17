@@ -185,11 +185,15 @@
                         <button type="submit">Like</button>
                     </form>
                     {% endif %}
-                    <a class="button" href="{% url 'pet_apply' pet.pet_id %}">Apply with Woofer</a>
+                    <a class="button" href="{% url 'pet_apply' pet.pet_id %}">{% if can_apply %}Apply with Woofer{% else %}Unlock applications{% endif %}</a>
                 </div>
 
                 <p class="section-copy" style="margin: 0;">
+                    {% if can_apply %}
                     Woofer keeps your place in the process and helps you take the next step with the rescue.
+                    {% else %}
+                    Woofer opens applications after identity verification, so rescues receive more trusted handoffs.
+                    {% endif %}
                     {% if pet.apply_hint %}<br /><strong>Next:</strong> {{ pet.apply_hint }}{% endif %}
                 </p>
 
