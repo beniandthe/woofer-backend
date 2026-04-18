@@ -14,6 +14,10 @@ class _CommandFakeClient:
     def generate_pet_enrichment(self, snapshot):
         return {
             "summary": f"{snapshot['name']} already sounds warm and steady.",
+            "detail_story": (
+                f"Hi, I'm {snapshot['name']}. "
+                "I'm settling in and showing more of my personality every day."
+            ),
             "fit_signals": [{"label": "Gentle energy", "kind": "strength"}],
             "_raw_response": {"id": "resp_cmd_1"},
         }

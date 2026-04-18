@@ -105,10 +105,8 @@ summary,
 }
 
 .topbar-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
+    display: grid;
+    gap: 12px;
     padding: 16px 0 14px;
 }
 
@@ -143,16 +141,27 @@ summary,
 
 .topnav {
     display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: nowrap;
     align-items: center;
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.topnav::-webkit-scrollbar {
+    display: none;
 }
 
 .nav-link {
     display: inline-flex;
     align-items: center;
-    padding: 8px 12px;
+    flex: 0 0 auto;
+    padding: 8px 11px;
     border-radius: 14px;
     border: 1px solid transparent;
     color: var(--muted);
@@ -182,10 +191,6 @@ summary,
     color: var(--accent-deep);
 }
 
-.nav-link--account {
-    margin-left: auto;
-}
-
 .topnav__meta {
     color: var(--muted);
     font-family: var(--font-ui);
@@ -196,10 +201,12 @@ summary,
 
 .topnav__form {
     margin: 0;
+    flex: 0 0 auto;
 }
 
 .nav-button {
-    padding: 8px 12px;
+    flex: 0 0 auto;
+    padding: 8px 11px;
     border-radius: 14px;
     border: 1px solid transparent;
     background: transparent;
@@ -246,6 +253,13 @@ summary,
 
 .page-hero--center .page-subtitle {
     max-width: 62ch;
+}
+
+.page-hero--center .page-hero__actions,
+.page-hero--center .page-hero__stats,
+.page-hero--center .metric-strip,
+.page-hero--center .section-links {
+    justify-content: center;
 }
 
 .eyebrow {
@@ -357,6 +371,38 @@ summary,
 .landing-shell {
     display: grid;
     gap: 22px;
+}
+
+.app-shell-frame {
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+}
+
+.app-shell__footer {
+    margin-top: auto;
+    padding: 0 0 28px;
+}
+
+.footer-links {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 18px;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 0.9rem;
+}
+
+.footer-links a {
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+}
+
+.footer-links a:hover,
+.footer-links a:focus-visible {
+    color: var(--text);
 }
 
 .landing-intro {
@@ -496,24 +542,24 @@ summary,
     animation-delay: 730ms;
 }
 
-body.landing-intro-enabled .landing-intro {
+html.app-intro-pending .landing-intro {
     display: grid;
 }
 
-body.landing-intro-enabled .landing-shell {
+html.app-intro-pending .app-shell-frame {
     opacity: 0;
     transform: translateY(24px);
     pointer-events: none;
 }
 
-body.landing-intro-done .landing-shell {
+html.app-intro-done .app-shell-frame {
     opacity: 1;
     transform: translateY(0);
     pointer-events: auto;
     transition: opacity 420ms ease, transform 420ms ease;
 }
 
-body.landing-intro-done .landing-intro {
+html.app-intro-done .landing-intro {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -910,6 +956,57 @@ body.landing-intro-done .landing-intro {
     max-width: 52ch;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+}
+
+.feed-card__summary-block {
+    position: relative;
+    min-height: calc(1.56em * 2);
+}
+
+.feed-card__summary-block--expandable .feed-card__summary {
+    padding-right: 5.5rem;
+}
+
+.feed-card__summary-toggle {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--accent-deep);
+    font-family: var(--font-ui);
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+    cursor: pointer;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    line-height: 1.56;
+    white-space: nowrap;
+}
+
+.feed-card__summary-toggle:hover,
+.feed-card__summary-toggle:focus-visible {
+    background: transparent;
+    color: var(--text);
+}
+
+[data-feed-item].is-summary-expanded .feed-card__summary {
+    display: inline;
+    overflow: visible;
+    padding-right: 0;
+    -webkit-line-clamp: unset;
+}
+
+[data-feed-item].is-summary-expanded .feed-card__summary-block {
+    min-height: 0;
+}
+
+[data-feed-item].is-summary-expanded .feed-card__summary-toggle {
+    position: static;
+    display: inline;
+    margin-left: 0.35rem;
 }
 
 .feed-card__actions {
@@ -1877,19 +1974,6 @@ hr.section-divider {
     .account-tab.is-active {
         border-left-color: transparent;
         border-bottom-color: var(--accent);
-    }
-
-    .nav-link--account {
-        margin-left: 0;
-    }
-
-    .topbar-row {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    .topnav {
-        justify-content: flex-start;
     }
 
     .grid-two,

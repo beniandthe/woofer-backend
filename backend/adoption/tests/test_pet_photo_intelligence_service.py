@@ -175,3 +175,22 @@ class PetPhotoIntelligenceServiceTests(TestCase):
                 }
             ],
         )
+
+    def test_build_snapshot_shortlists_to_three_photos(self):
+        self.pet.photos = [
+            "https://example.com/mabel-1.jpg",
+            "https://example.com/mabel-2.jpg",
+            "https://example.com/mabel-3.jpg",
+            "https://example.com/mabel-4.jpg",
+        ]
+
+        snapshot = PetPhotoIntelligenceService.build_snapshot(self.pet)
+
+        self.assertEqual(
+            snapshot["photos"],
+            [
+                {"index": 0, "url": "https://example.com/mabel-1.jpg"},
+                {"index": 1, "url": "https://example.com/mabel-2.jpg"},
+                {"index": 2, "url": "https://example.com/mabel-3.jpg"},
+            ],
+        )

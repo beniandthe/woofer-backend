@@ -196,6 +196,39 @@ Important:
 - use a long random `DJANGO_SECRET_KEY`
 - the production web container talks to the backend container over `http://backend:8000`
 
+### OpenAI Feed Summaries
+Woofer now prefers approved OpenAI enrichment summaries for feed cards when they exist.
+
+Required local env:
+- `OPENAI_API_KEY=...`
+
+Recommended:
+- `WOOFER_AI_ENRICHMENT_ENABLED=1`
+- `WOOFER_AI_PUBLIC_READ_ENABLED=1`
+- `WOOFER_AI_OPENAI_USE_ENV_PROXY=0`
+
+Generate approved summaries for the current launch-visible market:
+
+```powershell
+cd C:\Users\rossm\woofer
+.\backend\scripts\generate_launch_market_ai.ps1
+```
+
+Useful options:
+
+```powershell
+cd C:\Users\rossm\woofer
+.\backend\scripts\generate_launch_market_ai.ps1 -Limit 10 -Force
+.\backend\scripts\generate_launch_market_ai.ps1 -PetId <pet-uuid>
+```
+
+Check readiness without spending tokens:
+
+```powershell
+cd C:\Users\rossm\woofer
+.\backend\scripts\check_openai_readiness.ps1
+```
+
 ### Safe Dry Run (No DB Writes)
 cd backend
 python manage.py sync_all --provider rescuegroups --limit 25 --dry-run

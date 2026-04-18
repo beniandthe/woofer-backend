@@ -20,7 +20,7 @@ class FeedDiversityTests(TestCase):
             source_org_id="O1",
             name="Org",
             contact_email="x@example.com",
-            location="X",
+            location="LA",
             is_active=True,
         )
 

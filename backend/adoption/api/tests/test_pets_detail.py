@@ -110,6 +110,36 @@ class PetDetailTests(TestCase):
         resp = client.get(f"/api/v1/pets/{self.pet.pet_id}")
         self.assertEqual(resp.status_code, 404)
 
+    def test_detail_hides_pet_outside_launch_market(self):
+        remote_org = Organization.objects.create(
+            source="TEST",
+            source_org_id="org-remote",
+            name="Remote Org",
+            contact_email="remote@example.com",
+            location="San Diego, CA",
+            is_active=True,
+        )
+        remote_pet = Pet.objects.create(
+            source="TEST",
+            external_id="p-remote",
+            organization=remote_org,
+            name="Remote Pet",
+            species=Pet.Species.DOG,
+            status=Pet.Status.ACTIVE,
+            listed_at=timezone.now(),
+            photos=[],
+            raw_description="Remote pet description.",
+            ai_description="Remote pet AI.",
+            temperament_tags=[],
+            special_needs_flags=[],
+        )
+
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.get(f"/api/v1/pets/{remote_pet.pet_id}")
+        self.assertEqual(resp.status_code, 404)
+
     def test_detail_serializer_uses_selected_related_data(self):
         pet = Pet.objects.select_related("organization", "risk", "ai_enrichment").get(pet_id=self.pet.pet_id)
 
@@ -170,6 +200,7 @@ class PetDetailTests(TestCase):
             generation_status=PetAIEnrichment.GenerationStatus.GENERATED,
             review_status=PetAIEnrichment.ReviewStatus.APPROVED,
             summary="Champion seems calm and steady from the rescue's notes.",
+            detail_story="Hi, I'm Champion.\n\nI love a calm walk and a steady routine.",
             fit_signals=[{"label": "Quiet routine", "kind": "strength"}],
             generated_at=timezone.now(),
         )
@@ -184,6 +215,10 @@ class PetDetailTests(TestCase):
         self.assertEqual(
             payload["data"]["ai_enrichment"]["fit_signals"],
             [{"label": "Quiet routine", "kind": "strength"}],
+        )
+        self.assertEqual(
+            payload["data"]["ai_enrichment"]["detail_story"],
+            "Hi, I'm Champion.\n\nI love a calm walk and a steady routine.",
         )
 
     @override_settings(WOOFER_AI_PUBLIC_READ_ENABLED=True)

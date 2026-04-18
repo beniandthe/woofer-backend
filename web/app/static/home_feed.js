@@ -192,6 +192,22 @@ function initWooferFeedPager(root) {
     { passive: true }
   );
 
+  track.addEventListener("click", (event) => {
+    const toggle = event.target.closest("[data-feed-summary-toggle]");
+    if (!toggle) {
+      return;
+    }
+
+    const card = toggle.closest("[data-feed-item]");
+    if (!card) {
+      return;
+    }
+
+    const isExpanded = card.classList.toggle("is-summary-expanded");
+    toggle.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+    toggle.textContent = isExpanded ? "Show less" : "Read more";
+  });
+
   window.addEventListener("resize", syncUi);
   syncUi();
 }

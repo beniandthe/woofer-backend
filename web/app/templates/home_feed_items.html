@@ -37,11 +37,23 @@
             </div>
         </div>
 
-        {% if pet.display.summary or pet.ai_description %}
-        <p class="feed-card__summary">{{ pet.display.summary|default:pet.ai_description }}</p>
-        {% else %}
-        <p class="feed-card__summary"><em>This rescue has shared the basics so far, and more details may still be on the way.</em></p>
-        {% endif %}
+        {% with summary=pet.display.summary|default:pet.ai_description %}
+            {% if summary %}
+            <div class="feed-card__summary-block{% if summary|length > 132 %} feed-card__summary-block--expandable{% endif %}">
+                <p class="feed-card__summary" data-feed-summary>{{ summary }}</p>
+                {% if summary|length > 132 %}
+                <button type="button"
+                        class="feed-card__summary-toggle"
+                        data-feed-summary-toggle
+                        aria-expanded="false">
+                    Read more
+                </button>
+                {% endif %}
+            </div>
+            {% else %}
+            <p class="feed-card__summary"><em>This rescue has shared the basics so far, and more details may still be on the way.</em></p>
+            {% endif %}
+        {% endwith %}
 
         {% if pet.pet_id in liked_ids %}
         <div class="feed-card__signals">

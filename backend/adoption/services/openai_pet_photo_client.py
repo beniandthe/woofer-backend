@@ -39,12 +39,14 @@ class OpenAIPetPhotoClient:
         base_url: str,
         model: str,
         reasoning_effort: str,
+        use_env_proxy: bool = False,
         timeout: int = 60,
     ) -> None:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.reasoning_effort = reasoning_effort
+        self.use_env_proxy = use_env_proxy
         self.timeout = timeout
 
     @classmethod
@@ -58,6 +60,7 @@ class OpenAIPetPhotoClient:
             base_url=getattr(settings, "OPENAI_API_BASE_URL", "https://api.openai.com/v1"),
             model=getattr(settings, "WOOFER_AI_OPENAI_PHOTO_MODEL", "gpt-5.4-mini"),
             reasoning_effort=getattr(settings, "WOOFER_AI_OPENAI_PHOTO_REASONING_EFFORT", "low"),
+            use_env_proxy=getattr(settings, "WOOFER_AI_OPENAI_USE_ENV_PROXY", False),
         )
 
     def generate_photo_intelligence(self, snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -96,7 +99,10 @@ class OpenAIPetPhotoClient:
             },
         }
 
-        response = requests.post(
+        session = requests.Session()
+        session.trust_env = self.use_env_proxy
+
+        response = session.post(
             f"{self.base_url}/responses",
             headers={
                 "Authorization": f"Bearer {self.api_key}",

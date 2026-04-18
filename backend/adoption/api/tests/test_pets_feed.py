@@ -6,10 +6,11 @@ from django.test.utils import CaptureQueriesContext
 from django.test import override_settings
 from rest_framework.test import APIClient
 from accounts.models import User
-from adoption.models import Organization, Pet, RiskClassification, Interest, AdopterProfile, PetAIEnrichment
+from adoption.models import Organization, Pet, RiskClassification, Interest, AdopterProfile, PetAIEnrichment, PetPhotoIntelligence
 from adoption.api.serializers.pets_feed import PetFeedItemSerializer
 from adoption.services.pet_feed_service import PetFeedService
 from adoption.services.pet_ai_enrichment_service import PetAIEnrichmentService
+from adoption.services.pet_photo_intelligence_service import PetPhotoIntelligenceService
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 
@@ -262,6 +263,10 @@ class PetsFeedTests(TestCase):
 
     @override_settings(WOOFER_AI_PUBLIC_READ_ENABLED=True)
     def test_feed_exposes_approved_ai_enrichment_when_public_read_enabled(self):
+        self.pet.raw_description = (
+            "Pet 1 settles in quickly and loves a steady routine. Quiet evenings are a favorite."
+        )
+        self.pet.save(update_fields=["raw_description"])
         PetAIEnrichment.objects.create(
             pet=self.pet,
             provider=PetAIEnrichment.Provider.OPENAI,
@@ -270,7 +275,7 @@ class PetsFeedTests(TestCase):
             source_hash=PetAIEnrichmentService.source_hash_for_pet(self.pet),
             generation_status=PetAIEnrichment.GenerationStatus.GENERATED,
             review_status=PetAIEnrichment.ReviewStatus.APPROVED,
-            summary="Pet 1 looks steady and easygoing from the available notes.",
+            summary="I settle in quickly, love a steady routine, and feel most at home when evenings stay calm and cozy.",
             fit_signals=[{"label": "Gentle energy", "kind": "strength"}],
             generated_at=timezone.now(),
         )
@@ -284,7 +289,11 @@ class PetsFeedTests(TestCase):
         payload = json.loads(resp.content.decode("utf-8"))
         self.assertEqual(
             payload["data"]["items"][0]["ai_enrichment"]["summary"],
-            "Pet 1 looks steady and easygoing from the available notes.",
+            "I settle in quickly, love a steady routine, and feel most at home when evenings stay calm and cozy.",
+        )
+        self.assertEqual(
+            payload["data"]["items"][0]["display"]["summary"],
+            "I settle in quickly, love a steady routine, and feel most at home when evenings stay calm and cozy.",
         )
 
     @override_settings(WOOFER_AI_PUBLIC_READ_ENABLED=True)
@@ -326,10 +335,49 @@ class PetsFeedTests(TestCase):
 
         data = PetFeedItemSerializer([self.pet], many=True, context={"interest_map": {}}).data
 
-        self.assertEqual(data[0]["display"]["summary"], "Pet 1 settles in quickly and loves a steady routine.")
+        self.assertEqual(data[0]["display"]["summary"], "I settle in quickly and love a steady routine.")
         self.assertEqual(data[0]["display"]["size_label"], "Medium")
         self.assertEqual(data[0]["display"]["age_label"], "Adult")
         self.assertEqual(data[0]["photos"], ["https://images.example.org/pets/p1.jpg?width=100"])
+
+    def test_feed_serializer_prefers_approved_cover_photo_when_available(self):
+        self.pet.photos = [
+            "https://images.example.org/pets/p1.jpg?width=100",
+            "https://images.example.org/pets/p2.jpg?width=100",
+            "https://images.example.org/pets/p3.jpg?width=100",
+        ]
+        self.pet.save(update_fields=["photos"])
+        PetPhotoIntelligence.objects.create(
+            pet=self.pet,
+            provider=PetPhotoIntelligence.Provider.OPENAI,
+            model_name="gpt-5.4-mini",
+            prompt_version=PetPhotoIntelligenceService.PROMPT_VERSION,
+            source_hash=PetPhotoIntelligenceService.source_hash_for_pet(self.pet),
+            generation_status=PetPhotoIntelligence.GenerationStatus.GENERATED,
+            review_status=PetPhotoIntelligence.ReviewStatus.APPROVED,
+            image_count=3,
+            recommended_cover_index=2,
+            photo_reviews=[
+                {
+                    "index": 2,
+                    "url": "https://images.example.org/pets/p3.jpg?width=100",
+                    "caption": "Best cover",
+                    "quality_flags": [],
+                }
+            ],
+            generated_at=timezone.now(),
+        )
+
+        data = PetFeedItemSerializer([self.pet], many=True, context={"interest_map": {}}).data
+
+        self.assertEqual(
+            data[0]["photos"],
+            [
+                "https://images.example.org/pets/p3.jpg?width=100",
+                "https://images.example.org/pets/p1.jpg?width=100",
+                "https://images.example.org/pets/p2.jpg?width=100",
+            ],
+        )
 
     @override_settings(WOOFER_FEED_MAX_CANDIDATES=2)
     def test_feed_candidate_cap_never_underfills_requested_page(self):
@@ -438,6 +486,59 @@ class PetsFeedTests(TestCase):
         self.assertEqual([item["pet_id"] for item in items], [str(matching_pet.pet_id)])
         self.assertEqual(items[0]["species"], "CAT")
 
+    def test_feed_limits_results_to_greater_los_angeles_launch_market(self):
+        local_org = Organization.objects.create(
+            source="TEST",
+            source_org_id="la-local-org",
+            name="Local Org",
+            location="Placentia, CA",
+            is_active=True,
+        )
+        remote_org = Organization.objects.create(
+            source="TEST",
+            source_org_id="la-remote-org",
+            name="Remote Org",
+            location="San Diego, CA",
+            is_active=True,
+        )
+        local_pet = Pet.objects.create(
+            source="TEST",
+            external_id="la-local-pet",
+            organization=local_org,
+            name="Local Pet",
+            species=Pet.Species.DOG,
+            status=Pet.Status.ACTIVE,
+            listed_at=timezone.now(),
+            photos=[],
+            ai_description="x",
+            temperament_tags=[],
+        )
+        remote_pet = Pet.objects.create(
+            source="TEST",
+            external_id="la-remote-pet",
+            organization=remote_org,
+            name="Remote Pet",
+            species=Pet.Species.DOG,
+            status=Pet.Status.ACTIVE,
+            listed_at=timezone.now() - timezone.timedelta(minutes=1),
+            photos=[],
+            ai_description="x",
+            temperament_tags=[],
+        )
+
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        resp = client.get("/api/v1/pets?limit=10")
+        self.assertEqual(resp.status_code, 200)
+
+        payload = json.loads(resp.content.decode("utf-8"))
+        items = payload["data"]["items"]
+        ids = [item["pet_id"] for item in items]
+
+        self.assertIn(str(local_pet.pet_id), ids)
+        self.assertNotIn(str(remote_pet.pet_id), ids)
+
     def test_feed_mode_newest_prioritizes_recency(self):
         now = timezone.now()
         recent_pet = Pet.objects.create(
@@ -516,6 +617,7 @@ class PetsFeedTests(TestCase):
         self.assertEqual([item["pet_id"] for item in items], [str(boosted_pet.pet_id)])
         self.assertNotIn(str(normal_pet.pet_id), [item["pet_id"] for item in items])
 
+    @override_settings(WOOFER_ACTIVE_MARKET="ALL")
     @patch("adoption.services.zip_geo_service.ZipGeoService.lookup")
     def test_feed_mode_nearby_orders_by_distance(self, mock_lookup):
         mock_lookup.return_value = {"lat": 34.0522, "lon": -118.2437}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from typing import Any, Iterable
 
@@ -11,6 +12,10 @@ from django.utils import timezone
 from adoption.models import Pet, PetAIEnrichment
 from adoption.services.field_normalizer_service import FieldNormalizerService
 from adoption.services.openai_pet_enrichment_client import OpenAIPetEnrichmentClient
+from adoption.services.sentence_extraction_service import (
+    PROTECTED_ABBREVIATIONS_RE,
+    PROTECTED_PERIOD,
+)
 
 
 class PetAIEnrichmentDisabledError(Exception):
@@ -20,12 +25,13 @@ class PetAIEnrichmentDisabledError(Exception):
 @dataclass(frozen=True)
 class PetAIEnrichmentPayload:
     summary: str
+    detail_story: str
     fit_signals: list[dict[str, str]]
     raw_response: dict[str, Any]
 
 
 class PetAIEnrichmentService:
-    PROMPT_VERSION = "beta-17.2-v1"
+    PROMPT_VERSION = "beta-18.0-v2"
     MAX_SUMMARY_LEN = 280
     MAX_FIT_SIGNALS = 4
     ALLOWED_SIGNAL_KINDS = {"strength", "consideration", "ask_rescue"}
@@ -110,6 +116,7 @@ class PetAIEnrichmentService:
                 "generation_status": PetAIEnrichment.GenerationStatus.GENERATED,
                 "review_status": review_status,
                 "summary": payload.summary,
+                "detail_story": payload.detail_story,
                 "fit_signals": payload.fit_signals,
                 "input_snapshot": snapshot,
                 "output_payload": payload.raw_response,
@@ -140,6 +147,7 @@ class PetAIEnrichmentService:
                 "generation_status": PetAIEnrichment.GenerationStatus.FAILED,
                 "review_status": PetAIEnrichment.ReviewStatus.PENDING,
                 "summary": "",
+                "detail_story": "",
                 "fit_signals": [],
                 "input_snapshot": snapshot or {},
                 "output_payload": {},
@@ -197,7 +205,15 @@ class PetAIEnrichmentService:
         summary = FieldNormalizerService.normalize_short_text(result.get("summary") or "")
         if not summary:
             raise ValueError("AI enrichment response did not include a summary.")
-        summary = summary[: cls.MAX_SUMMARY_LEN].rstrip()
+        summary = cls._trim_summary_to_complete_sentences(summary)
+
+        detail_story = FieldNormalizerService.normalize_long_text(
+            result.get("detail_story") or "",
+            strip_low_signal=False,
+        )
+        detail_story = cls._drop_incomplete_trailing_fragment(detail_story)
+        if not detail_story:
+            detail_story = summary
 
         fit_signals: list[dict[str, str]] = []
         seen = set()
@@ -218,6 +234,59 @@ class PetAIEnrichmentService:
 
         return PetAIEnrichmentPayload(
             summary=summary,
+            detail_story=detail_story,
             fit_signals=fit_signals,
             raw_response=result.get("_raw_response") or {},
         )
+
+    @classmethod
+    def _trim_summary_to_complete_sentences(cls, summary: str) -> str:
+        summary = (summary or "").strip()
+        if len(summary) <= cls.MAX_SUMMARY_LEN:
+            return cls._drop_incomplete_trailing_fragment(summary)
+
+        protected = PROTECTED_ABBREVIATIONS_RE.sub(
+            lambda match: match.group(0).replace(".", PROTECTED_PERIOD),
+            summary,
+        )
+        sentences = [
+            sentence.replace(PROTECTED_PERIOD, ".").strip()
+            for sentence in re.split(r"(?<=[.!?])\s+", protected)
+            if sentence.strip()
+        ]
+
+        selected: list[str] = []
+        current_len = 0
+        for sentence in sentences:
+            next_len = current_len + (1 if selected else 0) + len(sentence)
+            if next_len > cls.MAX_SUMMARY_LEN:
+                break
+            selected.append(sentence)
+            current_len = next_len
+
+        if selected:
+            return " ".join(selected).strip()
+
+        shortened = summary[: cls.MAX_SUMMARY_LEN].rstrip()
+        if " " in shortened:
+            shortened = shortened.rsplit(" ", 1)[0].rstrip(",;:-")
+        return cls._drop_incomplete_trailing_fragment(shortened.rstrip())
+
+    @staticmethod
+    def _drop_incomplete_trailing_fragment(summary: str) -> str:
+        summary = (summary or "").strip()
+        if not summary:
+            return ""
+        if summary[-1] in ".!?":
+            return summary
+
+        last_terminal = max(summary.rfind("."), summary.rfind("!"), summary.rfind("?"))
+        if last_terminal != -1:
+            repaired = summary[: last_terminal + 1].strip()
+            if repaired:
+                return repaired
+
+        shortened = summary.rstrip(",;:-")
+        if " " in shortened:
+            shortened = shortened.rsplit(" ", 1)[0].rstrip(",;:-")
+        return shortened.strip()

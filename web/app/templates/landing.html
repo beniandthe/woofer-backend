@@ -1,23 +1,9 @@
 {% extends "base.html" %}
-{% load static %}
-
 {% block title %}Woofer - Ethical pet adoption{% endblock %}
 {% block body_class %}landing-body{% endblock %}
 
 {% block content %}
-<div class="landing-intro" aria-hidden="true">
-    <div class="landing-intro__stage">
-        <span class="landing-intro__bark landing-intro__bark--left">
-            <span></span><span></span><span></span><span></span><span></span>
-        </span>
-        <img class="landing-intro__logo" src="{% static 'woofer-logo-exact.png' %}" alt="" />
-        <span class="landing-intro__bark landing-intro__bark--right">
-            <span></span><span></span><span></span><span></span><span></span>
-        </span>
-    </div>
-</div>
-
-<div class="landing-shell" data-play-intro="{% if play_landing_intro %}1{% else %}0{% endif %}" data-reduced-motion="{% if reduce_motion %}1{% else %}0{% endif %}">
+<div class="landing-shell">
 {% if request.GET.msg == "signed_out" %}
 <div class="notice"><strong>Signed out.</strong> Your Woofer account is still here whenever you want to pick the search back up.</div>
 {% endif %}
@@ -27,7 +13,7 @@
         <h1 class="page-title auth-shell__title">Sign in to Woofer</h1>
     </div>
 
-    <form method="post" action="/login/" class="auth-form">
+    <form method="post" action="/login/" class="auth-form" data-allow-app-intro="1">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ next_target }}" />
 
@@ -49,8 +35,4 @@
     <p class="auth-shell__linkline"><a href="/signup/">Create account</a></p>
 </section>
 </div>
-{% endblock %}
-
-{% block extra_scripts %}
-<script src="{% static 'landing_intro.js' %}" defer></script>
 {% endblock %}

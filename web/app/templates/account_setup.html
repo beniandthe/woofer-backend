@@ -13,7 +13,7 @@
         </p>
     </div>
 
-    <form method="post" class="account-setup__form">
+    <form method="post" class="account-setup__form" data-allow-app-intro="1">
         {% csrf_token %}
 
         {% if error_message %}

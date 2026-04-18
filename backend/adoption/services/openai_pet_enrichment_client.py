@@ -29,12 +29,14 @@ class OpenAIPetEnrichmentClient:
         base_url: str,
         model: str,
         reasoning_effort: str,
+        use_env_proxy: bool = False,
         timeout: int = 45,
     ) -> None:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.reasoning_effort = reasoning_effort
+        self.use_env_proxy = use_env_proxy
         self.timeout = timeout
 
     @classmethod
@@ -48,6 +50,7 @@ class OpenAIPetEnrichmentClient:
             base_url=getattr(settings, "OPENAI_API_BASE_URL", "https://api.openai.com/v1"),
             model=getattr(settings, "WOOFER_AI_OPENAI_MODEL", "gpt-5.4-mini"),
             reasoning_effort=getattr(settings, "WOOFER_AI_OPENAI_REASONING_EFFORT", "low"),
+            use_env_proxy=getattr(settings, "WOOFER_AI_OPENAI_USE_ENV_PROXY", False),
         )
 
     def generate_pet_enrichment(self, snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -57,10 +60,14 @@ class OpenAIPetEnrichmentClient:
                 {
                     "role": "system",
                     "content": (
-                        "You create grounded pet adoption enrichment for Woofer. "
+                        "You create grounded adopter-facing pet summaries for Woofer. "
                         "Use only the provided pet facts and pet description. "
                         "Do not invent behavior, health details, or compatibility claims. "
-                        "Keep the summary warm, concise, and factual. "
+                        "Write both outputs in first person as if the pet is introducing themselves. "
+                        "Keep the writing warm, concise, empathetic, and factual. "
+                        "The summary should be two to four short sentences that would feel natural on a mobile feed card. "
+                        "The detail story should feel fuller and more personal for a pet detail page, ideally two short paragraphs. "
+                        "Do not repeat the exact same sentence structure between the summary and the detail story. "
                         "Fit signals must be short and should reflect either a strength, a consideration, "
                         "or something the adopter should ask the rescue."
                     ),
@@ -81,7 +88,10 @@ class OpenAIPetEnrichmentClient:
             },
         }
 
-        response = requests.post(
+        session = requests.Session()
+        session.trust_env = self.use_env_proxy
+
+        response = session.post(
             f"{self.base_url}/responses",
             headers={
                 "Authorization": f"Bearer {self.api_key}",
@@ -116,7 +126,11 @@ class OpenAIPetEnrichmentClient:
             "properties": {
                 "summary": {
                     "type": "string",
-                    "description": "A concise, warm summary grounded in the provided pet facts.",
+                    "description": "A concise, first-person summary grounded in the provided pet facts.",
+                },
+                "detail_story": {
+                    "type": "string",
+                    "description": "A fuller first-person pet detail story grounded in the provided pet facts.",
                 },
                 "fit_signals": {
                     "type": "array",
@@ -139,7 +153,7 @@ class OpenAIPetEnrichmentClient:
                     },
                 },
             },
-            "required": ["summary", "fit_signals"],
+            "required": ["summary", "detail_story", "fit_signals"],
             "additionalProperties": False,
         }
 

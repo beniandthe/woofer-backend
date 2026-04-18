@@ -22,7 +22,7 @@ class HomeDashboardTests(TestCase):
             source_org_id="dashboard-org",
             name="Paws Rescue",
             contact_email="adopt@example.org",
-            location="Seattle, WA",
+            location="Los Angeles, CA",
             is_active=True,
         )
 

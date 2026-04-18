@@ -33,3 +33,10 @@ class DescriptionSanitizerServiceTests(SimpleTestCase):
         cleaned = DescriptionSanitizerService.sanitize_description(raw)
 
         self.assertEqual(cleaned, "- Calm indoors\n- Walks nicely on leash")
+
+    def test_sanitize_adds_spacing_around_em_dash_variants(self):
+        raw = "I’m Riley, also known as Harry—a large dog with a big heart."
+
+        cleaned = DescriptionSanitizerService.sanitize_description(raw)
+
+        self.assertEqual(cleaned, "I'm Riley, also known as Harry - a large dog with a big heart.")

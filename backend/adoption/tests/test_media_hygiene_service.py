@@ -30,3 +30,21 @@ class MediaHygieneServiceTests(TestCase):
         cleaned = MediaHygieneService.clean_photo_urls(urls)
 
         self.assertEqual(cleaned, ["https://images.example.org/pets/maple.jpg?a=1&b=2"])
+
+    def test_shortlist_candidate_photo_urls_limits_cleaned_results(self):
+        urls = [
+            "https://images.example.org/pets/maple.jpg?width=100#thumb",
+            "https://images.example.org/pets/maple.jpg?width=800",
+            "https://images.example.org/pets/juniper.jpg?width=600",
+            "https://images.example.org/pets/oakley.jpg?width=700",
+        ]
+
+        shortlist = MediaHygieneService.shortlist_candidate_photo_urls(urls, limit=2)
+
+        self.assertEqual(
+            shortlist,
+            [
+                "https://images.example.org/pets/maple.jpg?width=100",
+                "https://images.example.org/pets/juniper.jpg?width=600",
+            ],
+        )

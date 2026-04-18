@@ -20,7 +20,7 @@ class PetsCompareTests(TestCase):
             source="TEST",
             source_org_id="compare-org",
             name="Compare Org",
-            location="Seattle, WA",
+            location="Los Angeles, CA",
             is_active=True,
         )
         self.pet_1 = Pet.objects.create(
@@ -80,7 +80,7 @@ class PetsCompareTests(TestCase):
         )
         self.assertEqual(
             payload["data"]["items"][1]["display"]["summary"],
-            "Still waiting for the right home. Maple keeps a steady pace and settles quickly in calm routines.",
+            "I've been waiting for the right home. I keep a steady pace and settle quickly in calm routines.",
         )
 
     def test_compare_requires_at_least_two_ids(self):

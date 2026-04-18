@@ -4,7 +4,8 @@ import re
 from textwrap import shorten
 
 from adoption.services.field_normalizer_service import FieldNormalizerService
-from adoption.services.pet_enrichment_service import DEFAULT_FUN_TAGLINES
+from adoption.services.pet_ai_enrichment_public_service import PetAIEnrichmentPublicService
+from adoption.services.pet_enrichment_service import GENERIC_FUN_TAGLINES
 from adoption.services.pet_taxonomy_presentation_service import PetTaxonomyPresentationService
 from adoption.services.provider_content_separation_service import ProviderContentSeparationService
 from adoption.services.ranking_reason_inference_service import RankingReasonInferenceService
@@ -13,6 +14,7 @@ from adoption.services.sentence_extraction_service import SentenceExtractionServ
 
 GENERIC_SUMMARY_PREFIXES = [
     "a pup with their own vibe.",
+    "i'm bringing my own kind of energy.",
     "a cat with their own vibe.",
 ]
 
@@ -24,8 +26,18 @@ class PetDetailPresentationService:
     def build_for_pet(cls, pet) -> dict:
         separated = ProviderContentSeparationService.separate_description(pet.raw_description or "")
         pet_story_paragraphs = separated.pet_paragraphs
+        approved_detail_story = PetAIEnrichmentPublicService.approved_detail_story_for_pet(pet)
+        ai_story_paragraphs = (
+            FieldNormalizerService.paragraphs_from_text(
+                approved_detail_story,
+                strip_low_signal=False,
+            )
+            if approved_detail_story
+            else []
+        )
         summary = cls._select_summary(pet, pet.ai_description, pet_story_paragraphs)
-        remaining_paragraphs = cls._drop_redundant_paragraphs(pet_story_paragraphs, summary)
+        source_paragraphs = ai_story_paragraphs or pet_story_paragraphs
+        remaining_paragraphs = cls._drop_redundant_paragraphs(source_paragraphs, summary)
 
         return {
             "summary": summary,
@@ -38,6 +50,14 @@ class PetDetailPresentationService:
 
     @classmethod
     def _select_summary(cls, pet, ai_description: str | None, description_paragraphs: list[str]) -> str:
+        approved_ai_summary = PetAIEnrichmentPublicService.approved_summary_for_pet(pet)
+        if approved_ai_summary:
+            return RankingReasonInferenceService.blend_summary(
+                pet,
+                approved_ai_summary,
+                max_length=cls.MAX_SUMMARY_LEN,
+            )
+
         ai_description = FieldNormalizerService.normalize_short_text(ai_description or "")
         if ai_description and not cls._is_generic_summary(ai_description):
             return RankingReasonInferenceService.blend_summary(
@@ -131,4 +151,4 @@ class PetDetailPresentationService:
         lowered = summary.lower().strip()
         if any(lowered.startswith(prefix) for prefix in GENERIC_SUMMARY_PREFIXES):
             return True
-        return any(tagline.lower() in lowered for tagline in DEFAULT_FUN_TAGLINES)
+        return any(tagline.lower() in lowered for tagline in GENERIC_FUN_TAGLINES)

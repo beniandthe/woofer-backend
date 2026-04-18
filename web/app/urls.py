@@ -33,4 +33,6 @@ urlpatterns = [
     path("learn/", views.learn, name="learn"),
     path("stories/", views.stories, name="stories"),
     path("community/", views.community, name="community"),
+    path("privacy/", views.privacy, name="privacy"),
+    path("terms/", views.terms, name="terms"),
 ]

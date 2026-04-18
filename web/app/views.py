@@ -335,7 +335,7 @@ def _account_profile_payload(profile, request):
         "notify_liked_pet_updates": request.POST.get("notify_liked_pet_updates") == "on",
         "notify_woofer_tips": request.POST.get("notify_woofer_tips") == "on",
         "default_feed_mode": request.POST.get("default_feed_mode") or (profile.get("default_feed_mode") or "best_match"),
-        "play_landing_intro": request.POST.get("play_landing_intro") == "on",
+        "play_landing_intro": True,
         "reduced_motion": request.POST.get("reduced_motion") == "on",
         "preferences": profile.get("preferences", {}) or {},
     }
@@ -1501,3 +1501,11 @@ def stories(request):
 
 def community(request):
     return render(request, "community.html")
+
+
+def privacy(request):
+    return render(request, "privacy.html")
+
+
+def terms(request):
+    return render(request, "terms.html")

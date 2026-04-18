@@ -1,4 +1,5 @@
 from django.test import SimpleTestCase
+from unittest.mock import patch
 
 from adoption.services.pet_detail_presentation_service import PetDetailPresentationService
 
@@ -44,4 +45,27 @@ class PetDetailPresentationServiceTests(SimpleTestCase):
         self.assertEqual(
             display["summary"],
             "Still waiting for the right home. Mr. Magoo is a gentle, sweet soul who enjoys life's simple pleasures.",
+        )
+
+    @patch(
+        "adoption.services.pet_detail_presentation_service.PetAIEnrichmentPublicService.approved_detail_story_for_pet",
+        return_value="Hi, I'm Riley and I'm learning to feel safe again.\n\nI light up around other dogs and would love a playful companion.",
+    )
+    @patch(
+        "adoption.services.pet_detail_presentation_service.PetAIEnrichmentPublicService.approved_summary_for_pet",
+        return_value="Hi, I'm Riley and I'm learning to feel safe again.",
+    )
+    def test_build_for_pet_prefers_approved_ai_detail_story(self, _summary_mock, _detail_mock):
+        pet = _PetStub(
+            ai_description="A pup with their own vibe. Ready to meet a new sidekick.",
+            raw_description="Riley is a shy dog who likes other dogs.",
+            rank_reasons=(),
+        )
+
+        display = PetDetailPresentationService.build_for_pet(pet)
+
+        self.assertEqual(display["summary"], "Hi, I'm Riley and I'm learning to feel safe again.")
+        self.assertEqual(
+            display["description_paragraphs"],
+            ["I light up around other dogs and would love a playful companion."],
         )

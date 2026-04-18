@@ -130,8 +130,8 @@ if ($appHome.status -ne 200) {
     throw "Web app home returned HTTP $($appHome.status)"
 }
 if (
-    $appHome.body -notmatch "Best Match" `
-    -or $appHome.body -notmatch "Likes"
+    $appHome.body -notmatch "data-feed-pager" `
+    -or $appHome.body -notmatch "Show next pets"
 ) {
     throw "Web app home did not render the expected app feed sections"
 }

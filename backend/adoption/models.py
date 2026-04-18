@@ -16,17 +16,20 @@ def verification_asset_upload_to(instance, filename):
 
 class PetQuerySet(models.QuerySet):
     def with_card_context(self):
-        return self.select_related("organization", "risk", "ai_enrichment")
+        return self.select_related("organization", "risk", "ai_enrichment", "photo_intelligence")
 
     def publicly_visible(self):
-        return self.filter(
+        from adoption.services.launch_market_service import LaunchMarketService
+
+        queryset = self.filter(
             status=Pet.Status.ACTIVE,
             publish_state=Pet.PublishState.PUBLISHED,
         )
+        return LaunchMarketService.filter_pet_queryset(queryset)
 
     def with_feed_context(self):
         return (
-            self.select_related("organization", "risk", "ai_enrichment").only(
+            self.select_related("organization", "risk", "ai_enrichment", "photo_intelligence").only(
                 "pet_id",
                 "organization_id",
                 "name",
@@ -62,6 +65,12 @@ class PetQuerySet(models.QuerySet):
                 "ai_enrichment__generation_status",
                 "ai_enrichment__review_status",
                 "ai_enrichment__generated_at",
+                "photo_intelligence__pet_id",
+                "photo_intelligence__recommended_cover_index",
+                "photo_intelligence__photo_reviews",
+                "photo_intelligence__source_hash",
+                "photo_intelligence__generation_status",
+                "photo_intelligence__review_status",
             )
         )
 
@@ -71,8 +80,10 @@ class PetQuerySet(models.QuerySet):
 
 class InterestQuerySet(models.QuerySet):
     def for_user_list(self, user):
+        from adoption.services.launch_market_service import LaunchMarketService
+
         return (
-            self.select_related("pet", "pet__organization", "pet__risk")
+            self.select_related("pet", "pet__organization", "pet__risk", "pet__ai_enrichment")
             .only(
                 "interest_id",
                 "created_at",
@@ -101,8 +112,19 @@ class InterestQuerySet(models.QuerySet):
                 "pet__risk__is_medical",
                 "pet__risk__is_overlooked_breed_group",
                 "pet__risk__recently_returned",
+                "pet__ai_enrichment__pet_id",
+                "pet__ai_enrichment__summary",
+                "pet__ai_enrichment__fit_signals",
+                "pet__ai_enrichment__generation_status",
+                "pet__ai_enrichment__review_status",
+                "pet__ai_enrichment__generated_at",
             )
             .filter(user=user)
+            .filter(
+                pet__status=Pet.Status.ACTIVE,
+                pet__publish_state=Pet.PublishState.PUBLISHED,
+            )
+            .filter(LaunchMarketService.organization_q(prefix="pet__organization__"))
             .order_by("-created_at")
         )
 
@@ -110,7 +132,7 @@ class InterestQuerySet(models.QuerySet):
 class ApplicationQuerySet(models.QuerySet):
     def with_list_context(self):
         return (
-            self.select_related("pet", "organization", "pet__risk")
+            self.select_related("pet", "organization", "pet__risk", "pet__ai_enrichment")
             .only(
                 "application_id",
                 "user_id",
@@ -156,6 +178,12 @@ class ApplicationQuerySet(models.QuerySet):
                 "pet__risk__is_medical",
                 "pet__risk__is_overlooked_breed_group",
                 "pet__risk__recently_returned",
+                "pet__ai_enrichment__pet_id",
+                "pet__ai_enrichment__summary",
+                "pet__ai_enrichment__fit_signals",
+                "pet__ai_enrichment__generation_status",
+                "pet__ai_enrichment__review_status",
+                "pet__ai_enrichment__generated_at",
             )
         )
 
@@ -338,6 +366,7 @@ class PetAIEnrichment(models.Model):
         default=ReviewStatus.PENDING,
     )
     summary = models.TextField(blank=True, default="")
+    detail_story = models.TextField(blank=True, default="")
     fit_signals = models.JSONField(default=list, blank=True)
     input_snapshot = models.JSONField(default=dict, blank=True)
     output_payload = models.JSONField(default=dict, blank=True)

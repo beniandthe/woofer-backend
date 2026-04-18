@@ -42,28 +42,10 @@
     </section>
     {% endif %}
 
-    <section class="panel panel--section {% if not home_dashboard.new_matches %}panel--section-first{% endif %} stack">
-        <div>
-            <h2 class="section-title">{{ selected_feed_mode.label }}</h2>
-            <p class="section-copy">{{ selected_feed_mode.blurb }}</p>
-            {% if feed_mode_note %}
-            <p class="section-copy">{{ feed_mode_note }}</p>
-            {% endif %}
-        </div>
-
-        <div class="mode-tabs">
-            {% for mode in feed_modes %}
-            <a href="{{ mode.href }}" class="mode-tab {% if mode.selected %}is-active{% endif %}" {% if mode.selected %}aria-current="page"{% endif %}>
-                {{ mode.label }}
-            </a>
-            {% endfor %}
-        </div>
-    </section>
-
     {% if api_result.ok %}
         {% with items=api_result.data.items %}
             {% if items %}
-            <section class="feed-rail stack"
+            <section class="feed-rail stack {% if not home_dashboard.new_matches %}panel--section-first{% endif %}"
                      data-feed-pager
                      data-feed-url="{% url 'home_feed_page' %}"
                      data-feed-mode="{{ feed_mode }}"

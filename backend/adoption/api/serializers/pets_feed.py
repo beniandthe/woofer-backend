@@ -3,6 +3,7 @@ from adoption.models import Pet
 from adoption.services.feed_card_presentation_service import FeedCardPresentationService
 from adoption.services.media_hygiene_service import MediaHygieneService
 from adoption.services.pet_ai_enrichment_public_service import PetAIEnrichmentPublicService
+from adoption.services.pet_photo_intelligence_public_service import PetPhotoIntelligencePublicService
 from adoption.services.ranking_service import RankingService
 
 
@@ -41,7 +42,7 @@ class PetFeedItemSerializer(serializers.ModelSerializer):
         ]
 
     def get_photos(self, obj):
-        return MediaHygieneService.clean_photo_urls(getattr(obj, "photos", []) or [])
+        return PetPhotoIntelligencePublicService.ordered_photos_for_pet(obj)
 
     def get_display(self, obj):
         return FeedCardPresentationService.build_for_pet(obj)

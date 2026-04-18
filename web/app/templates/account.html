@@ -3,8 +3,7 @@
 {% block title %}Woofer - Account{% endblock %}
 
 {% block content %}
-    <section class="page-hero">
-        <p class="eyebrow">Account</p>
+    <section class="page-hero page-hero--center page-hero--narrow">
         <h1 class="page-title">Your account</h1>
         <p class="page-subtitle">Keep the essentials current and your application flow ready.</p>
     </section>
@@ -112,28 +111,27 @@
                 </div>
             </section>
 
-            <section id="account-settings" class="account-panel" data-account-panel="settings" hidden>
-                <div class="stack">
-                    <div>
-                        <h2 class="section-title">App settings</h2>
-                        <p class="section-copy">A few defaults for how Woofer feels on return.</p>
-                    </div>
-                    <div class="field-grid">
-                        <label>
-                            Default home feed
+             <section id="account-settings" class="account-panel" data-account-panel="settings" hidden>
+                 <div class="stack">
+                     <div>
+                         <h2 class="section-title">App settings</h2>
+                         <p class="section-copy">A few defaults for how Woofer feels once you're in.</p>
+                     </div>
+                     <div class="field-grid">
+                         <label>
+                             Default home feed
                             <select name="default_feed_mode">
                                 {% for mode in feed_modes %}
                                 <option value="{{ mode.value }}" {% if profile.default_feed_mode == mode.value %}selected{% endif %}>{{ mode.label }}</option>
                                 {% endfor %}
-                            </select>
-                        </label>
-                    </div>
-                    <div class="choice-chips">
-                        <label class="checkbox-row checkbox-row--quiet"><input type="checkbox" name="play_landing_intro" {% if profile.play_landing_intro %}checked{% endif %} /> Play the Woofer intro on public entry</label>
-                        <label class="checkbox-row checkbox-row--quiet"><input type="checkbox" name="reduced_motion" {% if profile.reduced_motion %}checked{% endif %} /> Prefer reduced motion</label>
-                    </div>
-                </div>
-            </section>
+                             </select>
+                         </label>
+                     </div>
+                     <div class="choice-chips">
+                         <label class="checkbox-row checkbox-row--quiet"><input type="checkbox" name="reduced_motion" {% if profile.reduced_motion %}checked{% endif %} /> Prefer reduced motion</label>
+                     </div>
+                 </div>
+             </section>
 
             <section id="account-verification" class="account-panel" data-account-panel="verification" hidden>
                 <div class="stack">

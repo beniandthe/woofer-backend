@@ -8,6 +8,8 @@ IGNORED_DEDUPE_QUERY_PARAMS = {"w", "width", "h", "height"}
 
 
 class MediaHygieneService:
+    DEFAULT_SHORTLIST_LIMIT = 3
+
     @classmethod
     def clean_photo_urls(cls, urls: Iterable[str] | None) -> list[str]:
         cleaned: list[str] = []
@@ -29,6 +31,18 @@ class MediaHygieneService:
             cleaned.append(url)
 
         return cleaned
+
+    @classmethod
+    def shortlist_candidate_photo_urls(
+        cls,
+        urls: Iterable[str] | None,
+        *,
+        limit: int | None = None,
+    ) -> list[str]:
+        cleaned = cls.clean_photo_urls(urls)
+        if limit is None:
+            limit = cls.DEFAULT_SHORTLIST_LIMIT
+        return cleaned[: max(0, int(limit))]
 
     @staticmethod
     def _clean_url(value: str) -> str:

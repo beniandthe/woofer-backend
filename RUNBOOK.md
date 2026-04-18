@@ -230,6 +230,39 @@ Notes:
 - the web container points to the backend container at `http://backend:8000`
 - local dev scripts remain the preferred path for everyday development
 
+### OpenAI pet summary generation
+Woofer can now generate approved OpenAI feed summaries for launch-visible pets without touching the wider national dataset.
+
+Required:
+- `OPENAI_API_KEY` in the repo-root `.env`
+
+Recommended:
+- `WOOFER_AI_ENRICHMENT_ENABLED=1`
+- `WOOFER_AI_PUBLIC_READ_ENABLED=1`
+- `WOOFER_AI_OPENAI_USE_ENV_PROXY=0`
+
+Generate approved summaries for the current launch market:
+
+    cd C:\Users\rossm\woofer
+    .\backend\scripts\generate_launch_market_ai.ps1
+
+Optional:
+- force-refresh existing summaries:
+
+    .\backend\scripts\generate_launch_market_ai.ps1 -Force
+
+- run against a single pet first:
+
+    .\backend\scripts\generate_launch_market_ai.ps1 -PetId <pet-uuid>
+
+- dry-run the request path without writing:
+
+    .\backend\scripts\generate_launch_market_ai.ps1 -DryRun
+
+- verify wiring without spending tokens:
+
+    .\backend\scripts\check_openai_readiness.ps1
+
 ### Beta release gate
 Use the Beta release gate when you want one publish-readiness pass instead of running production checks by hand:
 

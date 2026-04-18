@@ -1,24 +1,25 @@
 from __future__ import annotations
 
-from textwrap import shorten
-
 from adoption.services.field_normalizer_service import FieldNormalizerService
-from adoption.services.pet_enrichment_service import DEFAULT_FUN_TAGLINES
+from adoption.services.pet_ai_enrichment_public_service import PetAIEnrichmentPublicService
+from adoption.services.pet_enrichment_service import (
+    GENERIC_FUN_TAGLINES,
+    PetEnrichmentService,
+)
 from adoption.services.pet_taxonomy_presentation_service import PetTaxonomyPresentationService
-from adoption.services.provider_content_separation_service import ProviderContentSeparationService
 from adoption.services.ranking_reason_inference_service import RankingReasonInferenceService
-from adoption.services.sentence_extraction_service import SentenceExtractionService
 
 
 GENERIC_SUMMARY_PREFIXES = [
     "a pup with their own vibe.",
+    "i'm bringing my own kind of energy.",
     "a cat with their own vibe.",
 ]
 
 
 class FeedCardPresentationService:
-    MAX_SUMMARY_LEN = 160
-    LIGHT_PROFILE_FALLBACK = "This rescue has shared a lighter profile so far."
+    MAX_SUMMARY_LEN = 280
+    LIGHT_PROFILE_FALLBACK = "My rescue has only shared a lighter profile so far, but I'm still worth getting to know."
 
     @classmethod
     def build_for_pet(cls, pet) -> dict[str, str]:
@@ -40,27 +41,43 @@ class FeedCardPresentationService:
 
     @classmethod
     def _select_summary(cls, pet, ai_description: str | None, raw_description: str | None) -> str:
-        ai_description = FieldNormalizerService.normalize_short_text(ai_description or "")
-        if ai_description and not cls._is_generic_summary(ai_description):
-            return RankingReasonInferenceService.blend_summary(
+        approved_ai_summary = PetAIEnrichmentPublicService.approved_summary_for_pet(pet)
+        if approved_ai_summary:
+            return RankingReasonInferenceService.blend_feed_summary(
                 pet,
-                ai_description,
+                PetEnrichmentService.to_first_person_summary(
+                    approved_ai_summary,
+                    pet_name=getattr(pet, "name", ""),
+                    species=getattr(pet, "species", ""),
+                ),
                 max_length=cls.MAX_SUMMARY_LEN,
             )
 
-        separated = ProviderContentSeparationService.separate_description(raw_description or "")
-        if separated.pet_paragraphs:
-            first_paragraph = separated.pet_paragraphs[0]
-            sentence = SentenceExtractionService.first_sentence(first_paragraph)
-            candidate = sentence or first_paragraph
-            if candidate:
-                return RankingReasonInferenceService.blend_summary(
-                    pet,
-                    candidate,
-                    max_length=cls.MAX_SUMMARY_LEN,
-                )
+        generated_from_story = PetEnrichmentService.generate_first_person_feed_summary(
+            raw_description or "",
+            pet_name=getattr(pet, "name", ""),
+            species=getattr(pet, "species", ""),
+        )
+        if generated_from_story:
+            return RankingReasonInferenceService.blend_feed_summary(
+                pet,
+                generated_from_story,
+                max_length=cls.MAX_SUMMARY_LEN,
+            )
 
-        return RankingReasonInferenceService.blend_summary(
+        ai_description = FieldNormalizerService.normalize_short_text(ai_description or "")
+        if ai_description and not cls._is_generic_summary(ai_description):
+            return RankingReasonInferenceService.blend_feed_summary(
+                pet,
+                PetEnrichmentService.to_first_person_summary(
+                    ai_description,
+                    pet_name=getattr(pet, "name", ""),
+                    species=getattr(pet, "species", ""),
+                ),
+                max_length=cls.MAX_SUMMARY_LEN,
+            )
+
+        return RankingReasonInferenceService.blend_feed_summary(
             pet,
             cls.LIGHT_PROFILE_FALLBACK,
             max_length=cls.MAX_SUMMARY_LEN,
@@ -71,4 +88,4 @@ class FeedCardPresentationService:
         lowered = summary.lower().strip()
         if any(lowered.startswith(prefix) for prefix in GENERIC_SUMMARY_PREFIXES):
             return True
-        return any(tagline.lower() in lowered for tagline in DEFAULT_FUN_TAGLINES)
+        return any(tagline.lower() in lowered for tagline in GENERIC_FUN_TAGLINES)

@@ -1,5 +1,5 @@
 import json
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from unittest.mock import patch
 from rest_framework.test import APIClient
@@ -10,6 +10,7 @@ from adoption.models import Organization, Pet, AdopterProfile
 User = get_user_model()
 
 
+@override_settings(WOOFER_ACTIVE_MARKET="ALL")
 class PetsFeedZipFilterTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="u", password="pass1234")

@@ -27,19 +27,22 @@ class PetPhotoIntelligencePayload:
 
 class PetPhotoIntelligenceService:
     PROMPT_VERSION = "beta-17.3-v1"
-    MAX_PHOTOS = 6
+    MAX_PHOTOS = 3
     MAX_CAPTION_LEN = 120
     ALLOWED_FLAGS = set(OpenAIPetPhotoClient.QUALITY_FLAGS)
 
     @classmethod
     def build_snapshot(cls, pet: Pet) -> dict[str, Any]:
-        cleaned_photos = MediaHygieneService.clean_photo_urls(getattr(pet, "photos", []) or [])
+        cleaned_photos = MediaHygieneService.shortlist_candidate_photo_urls(
+            getattr(pet, "photos", []) or [],
+            limit=cls.MAX_PHOTOS,
+        )
         limited_photos = [
             {
                 "index": index,
                 "url": url,
             }
-            for index, url in enumerate(cleaned_photos[: cls.MAX_PHOTOS])
+            for index, url in enumerate(cleaned_photos)
         ]
         return {
             "pet_id": str(pet.pet_id),

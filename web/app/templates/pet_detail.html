@@ -36,9 +36,6 @@
         {% if pet.organization %}
         <p class="page-subtitle">{{ pet.organization.name }}{% if pet.organization.location %} · {{ pet.organization.location }}{% endif %}</p>
         {% endif %}
-        {% if pet.display.summary %}
-        <p class="page-subtitle">{{ pet.display.summary }}</p>
-        {% endif %}
     </section>
 
     <div class="detail-layout">

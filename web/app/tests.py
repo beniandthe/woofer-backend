@@ -106,10 +106,26 @@ class LandingAndAuthViewTests(TestCase):
         self.assertContains(response, "landing-intro")
         self.assertContains(response, "landing_intro.js")
         self.assertContains(response, "landing-shell")
+        self.assertContains(response, 'href="/privacy/"')
+        self.assertContains(response, 'href="/terms/"')
         self.assertNotContains(response, "Open local app")
         self.assertNotContains(response, "Sign in to keep your Woofer progress close.")
         self.assertNotContains(response, 'aria-label="Primary"')
         self.assertNotContains(response, "Applications")
+
+    def test_privacy_page_renders(self):
+        response = self.client.get("/privacy/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "How Woofer handles your information")
+        self.assertContains(response, 'href="/terms/"')
+
+    def test_terms_page_renders(self):
+        response = self.client.get("/terms/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Using Woofer responsibly")
+        self.assertContains(response, 'href="/privacy/"')
 
     def test_landing_redirects_authenticated_session_to_app(self):
         session = self.client.session
@@ -236,6 +252,7 @@ class LandingAndAuthViewTests(TestCase):
         self.assertContains(response, "account_tabs.js")
         self.assertContains(response, "Open verification setup")
         self.assertNotContains(response, "Home details")
+        self.assertNotContains(response, "Play the Woofer intro on public entry")
         mock_api_get.assert_has_calls(
             [
                 call("/api/v1/me", request=ANY),
@@ -650,21 +667,21 @@ class HomeViewTests(TestCase):
                 "ok": True,
                 "data": {
                     "items": [
-                        {
-                            "pet_id": pet_1,
-                            "name": "Maple",
-                            "species": "DOG",
-                            "age_group": "ADULT",
-                            "size": "M",
-                            "photos": [],
-                            "ai_description": "Gentle and ready for a calm home.",
-                            "display": {
-                                "summary": "Gentle and ready for a calm home.",
-                                "species_label": "Dog",
-                                "age_label": "Adult",
-                                "size_label": "Medium",
-                            },
-                            "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                            {
+                                "pet_id": pet_1,
+                                "name": "Maple",
+                                "species": "DOG",
+                                "age_group": "ADULT",
+                                "size": "M",
+                                "photos": [],
+                                "ai_description": "Gentle and ready for a calm home.",
+                                "display": {
+                                    "summary": "I settle in quickly, love a steady routine, and feel most at home when evenings stay calm and cozy. I open up best with patient people who enjoy quieter nights and gentle companionship.",
+                                    "species_label": "Dog",
+                                    "age_label": "Adult",
+                                    "size_label": "Medium",
+                                },
+                                "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
                             "why_shown": ["LONG_STAY_BOOST"],
                         },
                         {
@@ -697,7 +714,6 @@ class HomeViewTests(TestCase):
         self.assertContains(response, "Maple")
         self.assertContains(response, "Juniper")
         self.assertContains(response, "Liked")
-        self.assertContains(response, "Best Match")
         self.assertContains(response, "New since your last visit")
         self.assertContains(response, "Otis")
         self.assertContains(response, "Medium")
@@ -706,6 +722,8 @@ class HomeViewTests(TestCase):
         self.assertContains(response, "v1.1 next")
         self.assertNotContains(response, "Waiting longer")
         self.assertContains(response, "woofer-logo-exact.png")
+        self.assertContains(response, "landing-intro")
+        self.assertContains(response, "landing_intro.js")
         self.assertNotContains(response, "woofer-mark-dog.svg")
         self.assertNotContains(response, "woofer-mark-cat.svg")
         self.assertContains(response, "Nunito+Sans")
@@ -715,6 +733,7 @@ class HomeViewTests(TestCase):
         self.assertContains(response, 'data-page-size="3"')
         self.assertContains(response, "Show next pets")
         self.assertContains(response, "Showing 1-2")
+        self.assertContains(response, "Read more")
         self.assertContains(response, "feed-card__intro")
         self.assertContains(response, "home_feed.js")
         self.assertContains(response, "feed-grid--stable-size")
@@ -748,8 +767,6 @@ class HomeViewTests(TestCase):
                 call("/api/v1/interests", request=ANY),
             ]
         )
-        self.assertContains(response, "Newest")
-        self.assertContains(response, 'class="mode-tab is-active"')
 
     @patch("app.views.api_get")
     def test_home_uses_profile_default_feed_mode_when_query_is_absent(self, mock_api_get):
@@ -766,7 +783,6 @@ class HomeViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         mock_api_get.assert_any_call("/api/v1/pets", request=ANY, params={"limit": 3, "mode": "nearby"})
-        self.assertContains(response, "Nearby")
 
     @patch("app.views.api_get")
     def test_home_nearby_without_zip_falls_back_to_best_match(self, mock_api_get):
@@ -781,7 +797,7 @@ class HomeViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         mock_api_get.assert_any_call("/api/v1/pets", request=ANY, params={"limit": 3, "mode": "best_match"})
-        self.assertContains(response, "Add your ZIP code in Match Profile to sort this feed by distance.")
+        self.assertNotContains(response, "Add your ZIP code in Match Profile to sort this feed by distance.")
 
     @patch("app.views.api_get")
     def test_home_feed_page_returns_next_batch_markup(self, mock_api_get):
@@ -1656,6 +1672,7 @@ class PetDetailViewTests(TestCase):
         self.assertContains(response, "Application details")
         self.assertContains(response, "Local adoption only with a home visit requirement.")
         self.assertContains(response, "Adoption fee")
+        self.assertNotContains(response, "Calm and affectionate.")
         self.assertNotContains(response, "Pass for now")
         self.assertNotContains(response, "Why Woofer surfaced this pet")
         self.assertContains(response, 'class="detail-bullets"')
