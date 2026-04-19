@@ -155,14 +155,12 @@ class UserVerificationService:
 
     @staticmethod
     def _identity_ready(user, profile: AdopterProfile, asset_summary: dict | None = None) -> bool:
-        summary = asset_summary or UserVerificationService.build_asset_summary(profile)
         required_values = [
             user.first_name,
             user.last_name,
             user.email,
-            profile.phone_number,
         ]
-        return all(required_values) and bool(summary["counts"]["id_document"])
+        return all(required_values)
 
     @staticmethod
     def _full_ready(user, profile: AdopterProfile, asset_summary: dict | None = None) -> bool:
@@ -195,11 +193,19 @@ class UserVerificationService:
     def submit_full_verification(user) -> AdopterProfile:
         profile = UserProfileService.get_or_create_profile(user)
         asset_summary = UserVerificationService.build_asset_summary(profile)
+        if profile.verification_payment_status != AdopterProfile.VerificationPaymentStatus.PAID:
+            raise serializers.ValidationError(
+                {
+                    "verification": (
+                        "Unlock the Rescue-Ready Packet before sending the stronger rescue handoff."
+                    )
+                }
+            )
         if not UserVerificationService._full_ready(user, profile, asset_summary):
             raise serializers.ValidationError(
                 {
                     "verification": (
-                        "Finish your personal details, add proof of residence, and upload at least one home photo before submitting full verification."
+                        "Finish your personal details, add proof of residence, and upload at least one home photo before submitting your Rescue-Ready Packet."
                     )
                 }
             )
@@ -235,7 +241,12 @@ class UserVerificationService:
             "id_ready": UserVerificationService._identity_ready(user, profile, asset_summary),
             "full_ready": UserVerificationService._full_ready(user, profile, asset_summary),
             "id_verification_status": profile.id_verification_status,
+            "id_verification_provider": profile.id_verification_provider,
+            "id_verification_verified_at": profile.id_verification_verified_at,
+            "id_verification_last_checked_at": profile.id_verification_last_checked_at,
+            "id_verification_last_error": profile.id_verification_last_error,
             "housing_verification_status": profile.housing_verification_status,
+            "verification_payment_status": profile.verification_payment_status,
             "assets": asset_summary,
         }
 
@@ -246,18 +257,15 @@ class UserVerificationService:
         return {
             "can_apply": verification["can_apply"],
             "id_verification_status": verification["id_verification_status"],
-            "full_verification_status": verification["housing_verification_status"],
+            "id_verification_provider": verification["id_verification_provider"],
+            "id_verification_verified_at": verification["id_verification_verified_at"],
+            "rescue_ready_packet_status": verification["housing_verification_status"],
+            "verification_payment_status": verification["verification_payment_status"],
             "documents": {
-                "id_document_uploaded": bool(asset_summary["counts"]["id_document"]),
                 "proof_of_residence_uploaded": bool(asset_summary["counts"]["residence_proof"]),
                 "home_photo_count": asset_summary["counts"]["home_photos"],
             },
             "artifacts": {
-                "id_document_url": (
-                    asset_summary["id_document"]["url"]
-                    if asset_summary["id_document"]
-                    else ""
-                ),
                 "proof_of_residence_url": (
                     asset_summary["residence_proof"]["url"]
                     if asset_summary["residence_proof"]

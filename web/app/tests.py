@@ -32,9 +32,14 @@ def _build_profile(*, zip_code="98101", open_to_foster=False):
             "play_landing_intro": True,
             "reduced_motion": False,
             "id_verification_status": "NOT_STARTED",
+            "id_verification_provider": "",
+            "id_verification_verified_at": None,
+            "id_verification_last_checked_at": None,
+            "id_verification_last_error": "",
             "housing_verification_status": "NOT_STARTED",
             "verification_access_status": "NOT_REQUESTED",
             "verification_payment_status": "NONE",
+            "verification_payment_paid_at": None,
             "verification_beta_requested_at": None,
             "verification_assets": {
                 "id_document": None,
@@ -80,6 +85,38 @@ def _build_home_dashboard(*, new_match_count=0, shortlist_count=0, alerts=None, 
     }
 
 
+def _build_payment_catalog():
+    return {
+        "ok": True,
+        "data": {
+            "stripe_enabled": True,
+            "full_verification": {
+                "code": "full_verification",
+                "name": "Rescue-Ready Packet",
+                "description": "Add proof of residence and home photos for a stronger rescue handoff. This is not a background check.",
+                "amount_cents": 1200,
+                "currency": "usd",
+                "stripe_price_id": "price_woofer_verification",
+                "price_display": "USD $12.00",
+                "enabled": True,
+            },
+            "donations": [
+                {
+                    "code": "donation_500",
+                    "name": "Support Woofer",
+                    "description": "Help cover the trust, review, and rescue handoff work behind the app.",
+                    "amount_cents": 500,
+                    "currency": "usd",
+                    "stripe_price_id": "price_support_500",
+                    "payment_link_url": "https://buy.stripe.com/test_support_500",
+                    "price_display": "USD $5.00",
+                    "enabled": True,
+                }
+            ],
+        },
+    }
+
+
 class LandingAndAuthViewTests(TestCase):
     def test_public_health_endpoint_returns_ok(self):
         response = self.client.get("/health/")
@@ -106,6 +143,7 @@ class LandingAndAuthViewTests(TestCase):
         self.assertContains(response, "landing-intro")
         self.assertContains(response, "landing_intro.js")
         self.assertContains(response, "landing-shell")
+        self.assertContains(response, 'href="/support/"')
         self.assertContains(response, 'href="/privacy/"')
         self.assertContains(response, 'href="/terms/"')
         self.assertNotContains(response, "Open local app")
@@ -118,6 +156,7 @@ class LandingAndAuthViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "How Woofer handles your information")
+        self.assertContains(response, 'href="/support/"')
         self.assertContains(response, 'href="/terms/"')
 
     def test_terms_page_renders(self):
@@ -125,6 +164,19 @@ class LandingAndAuthViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Using Woofer responsibly")
+        self.assertContains(response, 'href="/support/"')
+        self.assertContains(response, 'href="/privacy/"')
+
+    @patch("app.views.api_get")
+    def test_support_page_renders_donation_options(self, mock_api_get):
+        mock_api_get.return_value = _build_payment_catalog()
+
+        response = self.client.get("/support/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Support Woofer")
+        self.assertContains(response, "USD $5.00")
+        self.assertContains(response, 'href="https://buy.stripe.com/test_support_500"')
         self.assertContains(response, 'href="/privacy/"')
 
     def test_landing_redirects_authenticated_session_to_app(self):
@@ -251,6 +303,9 @@ class LandingAndAuthViewTests(TestCase):
         self.assertContains(response, "Default home feed")
         self.assertContains(response, "account_tabs.js")
         self.assertContains(response, "Open verification setup")
+        self.assertContains(response, "Finish ID verification to apply")
+        self.assertContains(response, "ID verification")
+        self.assertContains(response, "Rescue-Ready Packet")
         self.assertNotContains(response, "Home details")
         self.assertNotContains(response, "Play the Woofer intro on public entry")
         mock_api_get.assert_has_calls(
@@ -259,6 +314,63 @@ class LandingAndAuthViewTests(TestCase):
                 call("/api/v1/profile", request=ANY),
             ]
         )
+
+    @patch("app.views.api_get")
+    def test_account_page_shows_completed_verification_overview(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        complete_profile = _build_profile()
+        complete_profile["data"].update(
+            {
+                "id_verification_status": "VERIFIED",
+                "id_verification_verified_at": "2026-04-18T10:00:00Z",
+                "verification_payment_status": "PAID",
+                "housing_verification_status": "VERIFIED",
+                "verification_assets": {
+                    "id_document": None,
+                    "residence_proof": {
+                        "asset_id": "asset-residence",
+                        "original_name": "lease.pdf",
+                    },
+                    "home_photos": [
+                        {
+                            "asset_id": "asset-photo",
+                            "original_name": "living-room.jpg",
+                        }
+                    ],
+                    "counts": {"id_document": 0, "residence_proof": 1, "home_photos": 1},
+                },
+                "verification_payment_paid_at": "2026-04-18T11:00:00Z",
+            }
+        )
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                },
+            },
+            complete_profile,
+        ]
+
+        response = self.client.get("/account/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Your account is rescue-ready")
+        self.assertContains(response, "ID verification is complete, applications are unlocked, and your Rescue-Ready Packet is fully on file.")
+        self.assertContains(response, "Complete")
+        self.assertContains(response, "Unlocked")
+        self.assertContains(response, "Verified on Apr 18, 2026")
+        self.assertContains(response, "Paid on Apr 18, 2026")
 
     @patch("app.views.api_get")
     def test_account_verification_page_renders_readiness(self, mock_api_get):
@@ -296,6 +408,7 @@ class LandingAndAuthViewTests(TestCase):
                 },
             },
             ready_profile,
+            _build_payment_catalog(),
             ready_profile,
         ]
 
@@ -305,16 +418,92 @@ class LandingAndAuthViewTests(TestCase):
         self.assertContains(response, "Build a trusted application profile")
         self.assertContains(response, "Woofer's mission to ensure that pets find their forever home")
         self.assertContains(response, "Woofer Verified")
+        self.assertContains(response, "Verify your government ID and selfie through Stripe Identity.")
+        self.assertContains(response, "Verify with Stripe")
+        self.assertContains(response, "Rescue-Ready Packet")
+        self.assertContains(response, "This is not a background check.")
         self.assertContains(response, "Upload proof of residence")
         self.assertContains(response, "Utility bill in your name")
         self.assertContains(response, "Signed lease")
         self.assertContains(response, "Street address, city, state, and ZIP")
         self.assertContains(response, "Locked")
+        self.assertContains(response, "USD $12.00 one time")
+        self.assertContains(response, "Continue to payment")
+        self.assertNotContains(response, "Upload ID")
         self.assertNotContains(response, "This is the minimum step for sending an application.")
+        self.assertNotContains(response, "ID verification complete")
+        self.assertNotContains(response, "Payment confirmed")
+
+    @patch("app.views.api_get")
+    def test_account_verification_page_shows_clear_completed_states(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        complete_profile = _build_profile()
+        complete_profile["data"].update(
+            {
+                "phone_number": "206-555-0102",
+                "address_line_1": "123 Main St",
+                "city": "Seattle",
+                "state_region": "WA",
+                "id_verification_status": "VERIFIED",
+                "id_verification_provider": "STRIPE_IDENTITY",
+                "id_verification_verified_at": "2026-04-18T10:00:00Z",
+                "verification_payment_status": "PAID",
+                "verification_payment_paid_at": "2026-04-18T11:00:00Z",
+                "housing_verification_status": "IN_REVIEW",
+                "verification_assets": {
+                    "id_document": None,
+                    "residence_proof": {
+                        "asset_id": "asset-residence",
+                        "original_name": "lease.pdf",
+                    },
+                    "home_photos": [
+                        {
+                            "asset_id": "asset-photo",
+                            "original_name": "living-room.jpg",
+                        }
+                    ],
+                    "counts": {"id_document": 0, "residence_proof": 1, "home_photos": 1},
+                },
+            }
+        )
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                },
+            },
+            complete_profile,
+            _build_payment_catalog(),
+            complete_profile,
+        ]
+
+        response = self.client.get("/account/verification/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "ID verification complete")
+        self.assertContains(response, "Applications are unlocked on this account.")
+        self.assertContains(response, "Payment confirmed")
+        self.assertContains(response, "Your Rescue-Ready Packet is unlocked on this account.")
+        self.assertContains(response, "Rescue-Ready Packet submitted")
+        self.assertContains(response, "Unlocked")
+        self.assertContains(response, "In Review")
+        self.assertContains(response, "Verified on Apr 18, 2026")
+        self.assertContains(response, "Paid on Apr 18, 2026")
 
     @patch("app.views.api_post")
     @patch("app.views.api_get")
-    def test_account_verification_post_submits_identity_verification(self, mock_api_get, mock_api_post):
+    def test_account_verification_starts_identity_verification(self, mock_api_get, mock_api_post):
         session = self.client.session
         session["woofer_backend_sessionid"] = "session-123"
         session["woofer_backend_account"] = {
@@ -330,15 +519,6 @@ class LandingAndAuthViewTests(TestCase):
                 "address_line_1": "123 Main St",
                 "city": "Seattle",
                 "state_region": "WA",
-                "verification_assets": {
-                    "id_document": {
-                        "asset_id": str(uuid.uuid4()),
-                        "original_name": "id.png",
-                    },
-                    "residence_proof": None,
-                    "home_photos": [],
-                    "counts": {"id_document": 1, "residence_proof": 0, "home_photos": 0},
-                },
             }
         )
         mock_api_get.side_effect = [
@@ -352,106 +532,120 @@ class LandingAndAuthViewTests(TestCase):
                 },
             },
             ready_profile,
+            _build_payment_catalog(),
             ready_profile,
         ]
         mock_api_post.return_value = {
             "ok": True,
             "data": {
-                **ready_profile["data"],
-                "id_verification_status": "IN_REVIEW",
+                "verification_url": "https://verify.stripe.com/session/test",
             },
         }
-
-        response = self.client.post("/account/verification/", {"action": "submit_identity"})
-
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], "/account/verification/?msg=id_submitted")
-        mock_api_post.assert_called_once_with("/api/v1/profile/verification/id-submit", {}, request=ANY)
-
-    @patch("app.views.api_post_multipart")
-    @patch("app.views.api_get")
-    def test_account_verification_uploads_id_document(self, mock_api_get, mock_api_post_multipart):
-        session = self.client.session
-        session["woofer_backend_sessionid"] = "session-123"
-        session["woofer_backend_account"] = {
-            "email": "amy@example.com",
-            "first_name": "Amy",
-            "last_name": "Rivera",
-        }
-        session.save()
-        ready_profile = _build_profile()
-        mock_api_get.side_effect = [
-            {
-                "ok": True,
-                "data": {
-                    "user_id": "1",
-                    "email": "amy@example.com",
-                    "first_name": "Amy",
-                    "last_name": "Rivera",
-                },
-            },
-            ready_profile,
-            ready_profile,
-        ]
-        mock_api_post_multipart.return_value = ready_profile
-
-        upload = SimpleUploadedFile("id.png", b"id-image", content_type="image/png")
-        response = self.client.post(
-            "/account/verification/",
-            {"action": "upload_id_document", "id_document": upload},
-        )
-
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], "/account/verification/?msg=id_uploaded")
-        mock_api_post_multipart.assert_called_once()
-
-    @patch("app.views.api_delete")
-    @patch("app.views.api_get")
-    def test_account_verification_removes_id_document(self, mock_api_get, mock_api_delete):
-        session = self.client.session
-        session["woofer_backend_sessionid"] = "session-123"
-        session["woofer_backend_account"] = {
-            "email": "amy@example.com",
-            "first_name": "Amy",
-            "last_name": "Rivera",
-        }
-        session.save()
-        asset_id = str(uuid.uuid4())
-        ready_profile = _build_profile()
-        ready_profile["data"]["verification_assets"] = {
-            "id_document": {
-                "asset_id": asset_id,
-                "original_name": "id.png",
-            },
-            "residence_proof": None,
-            "home_photos": [],
-            "counts": {"id_document": 1, "residence_proof": 0, "home_photos": 0},
-        }
-        mock_api_get.side_effect = [
-            {
-                "ok": True,
-                "data": {
-                    "user_id": "1",
-                    "email": "amy@example.com",
-                    "first_name": "Amy",
-                    "last_name": "Rivera",
-                },
-            },
-            ready_profile,
-        ]
-        mock_api_delete.return_value = ready_profile
 
         response = self.client.post(
             "/account/verification/",
-            {"action": "delete_id_document", "asset_id": asset_id},
+            {"action": "start_identity_verification"},
         )
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], "/account/verification/?msg=id_removed")
-        mock_api_delete.assert_called_once_with(
-            f"/api/v1/profile/verification-assets/{asset_id}",
+        self.assertEqual(response["Location"], "https://verify.stripe.com/session/test")
+        mock_api_post.assert_called_once_with(
+            "/api/v1/profile/verification/id/start",
+            {"return_url": "http://testserver/account/verification/?identity=return"},
             request=ANY,
         )
+
+    @patch("app.views.api_post")
+    def test_account_verification_identity_return_marks_verified(self, mock_api_post):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        mock_api_post.return_value = {
+            "ok": True,
+            "data": {
+                **_build_profile()["data"],
+                "id_verification_status": "VERIFIED",
+                "id_verification_provider": "STRIPE_IDENTITY",
+            },
+        }
+
+        response = self.client.get("/account/verification/?identity=return")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/account/verification/?msg=identity_verified")
+        mock_api_post.assert_called_once_with(
+            "/api/v1/profile/verification/id/confirm",
+            {},
+            request=ANY,
+        )
+
+    @patch("app.views.api_post")
+    @patch("app.views.api_get")
+    def test_account_verification_starts_full_verification_checkout(self, mock_api_get, mock_api_post):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        ready_profile = _build_profile()
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                },
+            },
+            ready_profile,
+            _build_payment_catalog(),
+        ]
+        mock_api_post.return_value = {
+            "ok": True,
+            "data": {
+                "checkout_url": "https://checkout.stripe.com/test-session",
+            },
+        }
+
+        response = self.client.post(
+            "/account/verification/",
+            {"action": "start_full_verification_checkout"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "https://checkout.stripe.com/test-session")
+        mock_api_post.assert_called_once()
+
+    @patch("app.views.api_post")
+    @patch("app.views.api_get")
+    def test_support_page_starts_donation_checkout(self, mock_api_get, mock_api_post):
+        mock_api_get.return_value = _build_payment_catalog()
+        mock_api_post.return_value = {
+            "ok": True,
+            "data": {
+                "checkout_url": "https://checkout.stripe.com/donate-session",
+            },
+        }
+
+        response = self.client.post(
+            "/support/",
+            {
+                "action": "start_donation_checkout",
+                "amount_cents": "500",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "https://checkout.stripe.com/donate-session")
 
     @patch("app.views.api_put")
     @patch("app.views.api_get")

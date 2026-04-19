@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Support{% endblock %}
+
+{% block content %}
+    <section class="page-hero page-hero--center page-hero--narrow">
+        <h1 class="page-title">Support Woofer</h1>
+        <p class="page-subtitle">Keep the trust, review, and rescue handoff work moving without turning adoption into a paywall.</p>
+    </section>
+
+    {% if msg == "payment_success" %}
+    <div class="notice"><strong>Thank you.</strong> Your support just landed.</div>
+    {% elif msg == "payment_cancelled" %}
+    <div class="notice"><strong>No problem.</strong> Your donation checkout was cancelled.</div>
+    {% elif msg == "payment_incomplete" %}
+    <div class="notice"><strong>Still pending.</strong> Stripe has not marked that support payment complete yet.</div>
+    {% endif %}
+    {% if error_message %}
+    <div class="notice notice--error"><strong>{{ error_message }}</strong></div>
+    {% endif %}
+
+    <section class="panel panel--section stack page-hero--narrow support-panel">
+        <div class="stack stack--compact">
+            <h2 class="section-title">One-time support</h2>
+            <p class="section-copy">These contributions help cover AI enrichment, review work, and the cleaner handoff shelters receive from Woofer.</p>
+        </div>
+
+        <div class="support-options">
+            {% for item in payment_catalog.donations %}
+                {% if item.payment_link_url %}
+                <a class="support-option support-option--link" href="{{ item.payment_link_url }}">{{ item.price_display }}</a>
+                {% else %}
+                <form method="post" class="support-option">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="start_donation_checkout" />
+                    <input type="hidden" name="amount_cents" value="{{ item.amount_cents }}" />
+                    <button type="submit">{{ item.price_display }}</button>
+                </form>
+                {% endif %}
+            {% empty %}
+            <p class="section-copy">Support payments are coming online now.</p>
+            {% endfor %}
+        </div>
+    </section>
+{% endblock %}

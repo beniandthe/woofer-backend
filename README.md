@@ -229,6 +229,51 @@ cd C:\Users\rossm\woofer
 .\backend\scripts\check_openai_readiness.ps1
 ```
 
+### Payments and support
+Woofer now supports a one-time payment foundation that keeps basic adoption access free:
+
+- ID verification remains the application floor
+- the Rescue-Ready Packet is an optional one-time Woofer payment
+- support donations are separate one-time checkouts
+
+Required env for Stripe-hosted checkout:
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+
+Optional pricing env:
+- `WOOFER_STRIPE_USE_ENV_PROXY=0` to bypass broken local proxy settings by default
+- `STRIPE_FULL_VERIFICATION_PRICE_ID`
+- `WOOFER_FULL_VERIFICATION_PRICE_CENTS=1200`
+- `WOOFER_DONATION_AMOUNTS=500,1500,3000`
+- `STRIPE_DONATION_PRICE_IDS=500=price_x,1500=price_y,3000=price_z`
+- `STRIPE_DONATION_PAYMENT_LINKS=500=https://buy.stripe.com/...,1500=https://buy.stripe.com/...`
+- `WOOFER_PAYMENT_CURRENCY=usd`
+- `WOOFER_PUBLIC_WEB_BASE_URL=http://127.0.0.1:8001`
+
+When Stripe price IDs are configured, Woofer prefers those canonical catalog objects over inline `price_data`, which keeps Stripe reporting and product management cleaner.
+When donation payment links are configured, Woofer can also send optional support flows straight to Stripe-hosted checkout instead of routing them through an in-app session.
+
+### Stripe Identity and webhooks
+Woofer now treats `ID Verified` as a real Stripe Identity document + selfie flow, and uses Stripe webhooks so the account state updates even if the user does not return through the browser handoff.
+
+Webhook endpoint:
+- `POST /api/v1/stripe/webhook`
+
+Minimum Stripe events to subscribe to:
+- `identity.verification_session.processing`
+- `identity.verification_session.verified`
+- `identity.verification_session.requires_input`
+- `identity.verification_session.canceled`
+- `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `checkout.session.expired`
+
+Current Woofer trust model:
+- `ID Verified` is required before applications unlock
+- `Rescue-Ready Packet` is the optional one-time paid add-on
+- background checks are not part of the current product
+
 ### Safe Dry Run (No DB Writes)
 cd backend
 python manage.py sync_all --provider rescuegroups --limit 25 --dry-run

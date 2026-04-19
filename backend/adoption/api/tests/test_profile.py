@@ -3,11 +3,12 @@ from django.db import connection
 from django.test import TestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test.utils import CaptureQueriesContext
+from unittest.mock import patch
 from rest_framework.test import APIClient
 
 from django.contrib.auth import get_user_model
 from adoption.api.serializers.profile import AdopterProfileSerializer
-from adoption.models import AdopterProfile, AdopterVerificationAsset
+from adoption.models import AdopterProfile, AdopterVerificationAsset, WooferPayment
 from django.utils import timezone
 
 
@@ -51,9 +52,14 @@ class ProfileEndpointTests(TestCase):
         self.assertTrue(data["play_landing_intro"])
         self.assertFalse(data["reduced_motion"])
         self.assertEqual(data["id_verification_status"], "NOT_STARTED")
+        self.assertEqual(data["id_verification_provider"], "")
+        self.assertIsNone(data["id_verification_verified_at"])
+        self.assertIsNone(data["id_verification_last_checked_at"])
+        self.assertEqual(data["id_verification_last_error"], "")
         self.assertEqual(data["housing_verification_status"], "NOT_STARTED")
         self.assertEqual(data["verification_access_status"], "NOT_REQUESTED")
         self.assertEqual(data["verification_payment_status"], "NONE")
+        self.assertIsNone(data["verification_payment_paid_at"])
         self.assertIsNone(data["verification_beta_requested_at"])
         self.assertEqual(data["verification_assets"]["counts"]["id_document"], 0)
         self.assertEqual(data["verification_assets"]["counts"]["residence_proof"], 0)
@@ -216,6 +222,55 @@ class ProfileEndpointTests(TestCase):
         profile.refresh_from_db()
         self.assertEqual(profile.id_verification_status, "IN_REVIEW")
 
+    @patch("adoption.api.views.profile_verification.StripeIdentityService.create_identity_verification_session")
+    def test_identity_verification_start_returns_stripe_session(self, mock_start):
+        mock_start.return_value = {
+            "verification_session_id": "vs_test_123",
+            "verification_url": "https://verify.stripe.com/session/test",
+            "status": "requires_input",
+        }
+
+        resp = self.client.post(
+            "/api/v1/profile/verification/id/start",
+            {"return_url": "http://127.0.0.1:8001/account/verification/?identity=return"},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        payload = parse(resp)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(
+            payload["data"]["verification_url"],
+            "https://verify.stripe.com/session/test",
+        )
+        mock_start.assert_called_once_with(
+            user=self.user,
+            return_url="http://127.0.0.1:8001/account/verification/?identity=return",
+        )
+
+    @patch("adoption.api.views.profile_verification.StripeIdentityService.confirm_identity_verification")
+    def test_identity_verification_confirm_updates_profile(self, mock_confirm):
+        profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
+        profile.id_verification_status = "VERIFIED"
+        profile.id_verification_provider = "STRIPE_IDENTITY"
+        profile.save(
+            update_fields=["id_verification_status", "id_verification_provider", "updated_at"]
+        )
+        mock_confirm.return_value = profile
+
+        resp = self.client.post(
+            "/api/v1/profile/verification/id/confirm",
+            {"session_id": "vs_test_123"},
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        payload = parse(resp)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["data"]["id_verification_status"], "VERIFIED")
+        self.assertEqual(payload["data"]["id_verification_provider"], "STRIPE_IDENTITY")
+        mock_confirm.assert_called_once_with(user=self.user, session_id="vs_test_123")
+
     def test_identity_verification_submit_rejects_incomplete_profile(self):
         resp = self.client.post("/api/v1/profile/verification/id-submit", {}, format="json")
         self.assertEqual(resp.status_code, 400)
@@ -224,7 +279,62 @@ class ProfileEndpointTests(TestCase):
         self.assertFalse(payload["ok"])
         self.assertIn("verification", payload["error"]["details"])
 
+    def test_profile_get_includes_paid_packet_timestamp(self):
+        profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
+        paid_at = timezone.now()
+        profile.verification_payment_status = AdopterProfile.VerificationPaymentStatus.PAID
+        profile.save(update_fields=["verification_payment_status", "updated_at"])
+        WooferPayment.objects.create(
+            profile=profile,
+            kind=WooferPayment.Kind.FULL_VERIFICATION,
+            status=WooferPayment.Status.PAID,
+            amount_cents=1200,
+            currency="usd",
+            paid_at=paid_at,
+        )
+
+        resp = self.client.get("/api/v1/profile")
+
+        self.assertEqual(resp.status_code, 200)
+        payload = parse(resp)
+        self.assertEqual(payload["data"]["verification_payment_paid_at"], paid_at.isoformat().replace("+00:00", "Z"))
+
     def test_full_verification_submit_requires_profile_and_uploads(self):
+        profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
+        self.user.first_name = "Amy"
+        self.user.last_name = "Rivera"
+        self.user.email = "amy@example.com"
+        self.user.username = "amy@example.com"
+        self.user.save()
+        profile.phone_number = "206-555-0102"
+        profile.address_line_1 = "123 Main St"
+        profile.city = "Seattle"
+        profile.state_region = "WA"
+        profile.home_postal_code = "98101"
+        profile.housing_status = "OWN"
+        profile.work_schedule = "REMOTE"
+        profile.verification_payment_status = "PAID"
+        profile.save()
+
+        residence = SimpleUploadedFile("lease.pdf", b"lease", content_type="application/pdf")
+        home_photo = SimpleUploadedFile("living-room.jpg", b"jpg", content_type="image/jpeg")
+        self.client.post(
+            "/api/v1/profile/verification-assets",
+            {"kind": "RESIDENCE_PROOF", "file": residence},
+            format="multipart",
+        )
+        self.client.post(
+            "/api/v1/profile/verification-assets",
+            {"kind": "HOME_PHOTO", "file": home_photo},
+            format="multipart",
+        )
+
+        resp = self.client.post("/api/v1/profile/verification/full-submit", {}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        payload = parse(resp)
+        self.assertEqual(payload["data"]["housing_verification_status"], "IN_REVIEW")
+
+    def test_full_verification_submit_requires_payment_unlock(self):
         profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
         self.user.first_name = "Amy"
         self.user.last_name = "Rivera"
@@ -254,9 +364,10 @@ class ProfileEndpointTests(TestCase):
         )
 
         resp = self.client.post("/api/v1/profile/verification/full-submit", {}, format="json")
-        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.status_code, 400)
         payload = parse(resp)
-        self.assertEqual(payload["data"]["housing_verification_status"], "IN_REVIEW")
+        self.assertFalse(payload["ok"])
+        self.assertIn("verification", payload["error"]["details"])
 
     def test_home_photo_upload_rejects_non_image_file(self):
         upload = SimpleUploadedFile("not-image.pdf", b"pdf", content_type="application/pdf")

@@ -15,10 +15,19 @@ from adoption.api.views.pet_apply import PetApplyCreateView
 from adoption.api.views.application_review import ApplicationReviewActionView
 from adoption.api.views.profile_verification import (
     ProfileVerificationAssetDeleteView,
+    ProfileIdentityVerificationConfirmView,
+    ProfileIdentityVerificationStartView,
     ProfileFullVerificationSubmitView,
     ProfileIdentityVerificationSubmitView,
     ProfileVerificationAssetUploadView,
 )
+from adoption.api.views.payments import (
+    CheckoutConfirmView,
+    DonationCheckoutView,
+    FullVerificationCheckoutView,
+    PaymentPlanCatalogView,
+)
+from adoption.api.views.stripe_webhooks import StripeWebhookView
 
 
 
@@ -30,8 +39,15 @@ urlpatterns = [
     path("profile", ProfileView.as_view(), name="v1-profile"),
     path("profile/verification-assets", ProfileVerificationAssetUploadView.as_view(), name="v1-profile-verification-assets"),
     path("profile/verification-assets/<uuid:asset_id>", ProfileVerificationAssetDeleteView.as_view(), name="v1-profile-verification-assets-delete"),
+    path("profile/verification/id/start", ProfileIdentityVerificationStartView.as_view(), name="v1-profile-verification-id-start"),
+    path("profile/verification/id/confirm", ProfileIdentityVerificationConfirmView.as_view(), name="v1-profile-verification-id-confirm"),
     path("profile/verification/id-submit", ProfileIdentityVerificationSubmitView.as_view(), name="v1-profile-verification-id-submit"),
     path("profile/verification/full-submit", ProfileFullVerificationSubmitView.as_view(), name="v1-profile-verification-full-submit"),
+    path("payments/plans", PaymentPlanCatalogView.as_view(), name="v1-payment-plan-catalog"),
+    path("payments/full-verification/checkout", FullVerificationCheckoutView.as_view(), name="v1-payments-full-verification-checkout"),
+    path("payments/donations/checkout", DonationCheckoutView.as_view(), name="v1-payments-donations-checkout"),
+    path("payments/confirm", CheckoutConfirmView.as_view(), name="v1-payments-confirm"),
+    path("stripe/webhook", StripeWebhookView.as_view(), name="v1-stripe-webhook"),
     path("dashboard/home", HomeDashboardView.as_view(), name="v1-home-dashboard"),
     path("dashboard/listing-review", ListingReviewView.as_view(), name="v1-listing-review"),
     path("dashboard/enrichment-review", EnrichmentReviewView.as_view(), name="v1-enrichment-review"),

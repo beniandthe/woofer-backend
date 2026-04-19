@@ -4,7 +4,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from adoption.api.serializers.profile import AdopterProfileSerializer
-from adoption.api.serializers.profile_verification import VerificationAssetUploadSerializer
+from adoption.api.serializers.profile_verification import (
+    IdentityVerificationConfirmSerializer,
+    IdentityVerificationStartSerializer,
+    VerificationAssetUploadSerializer,
+)
+from adoption.services.stripe_identity_service import StripeIdentityService
 from adoption.services.user_profile_service import UserProfileService
 from adoption.services.user_verification_service import UserVerificationService
 
@@ -38,6 +43,33 @@ class ProfileIdentityVerificationSubmitView(APIView):
 
     def post(self, request):
         profile = UserVerificationService.submit_identity_verification(request.user)
+        return Response(AdopterProfileSerializer(profile).data)
+
+
+class ProfileIdentityVerificationStartView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = IdentityVerificationStartSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            StripeIdentityService.create_identity_verification_session(
+                user=request.user,
+                return_url=serializer.validated_data["return_url"],
+            )
+        )
+
+
+class ProfileIdentityVerificationConfirmView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = IdentityVerificationConfirmSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        profile = StripeIdentityService.confirm_identity_verification(
+            user=request.user,
+            session_id=serializer.validated_data.get("session_id", ""),
+        )
         return Response(AdopterProfileSerializer(profile).data)
 
 

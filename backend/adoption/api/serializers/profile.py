@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from adoption.models import AdopterProfile
+from adoption.models import AdopterProfile, WooferPayment
 from adoption.profile_preferences import normalize_profile_preferences
 from adoption.services.user_verification_service import UserVerificationService
 
@@ -8,6 +8,7 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
     last_home_visit_at = serializers.DateTimeField(read_only=True)
     verification_assets = serializers.SerializerMethodField()
     can_apply = serializers.SerializerMethodField()
+    verification_payment_paid_at = serializers.SerializerMethodField()
 
     class Meta:
         model = AdopterProfile
@@ -34,9 +35,14 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
             "play_landing_intro",
             "reduced_motion",
             "id_verification_status",
+            "id_verification_provider",
+            "id_verification_verified_at",
+            "id_verification_last_checked_at",
+            "id_verification_last_error",
             "housing_verification_status",
             "verification_access_status",
             "verification_payment_status",
+            "verification_payment_paid_at",
             "verification_beta_requested_at",
             "verification_assets",
             "can_apply",
@@ -46,6 +52,10 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id_verification_status",
+            "id_verification_provider",
+            "id_verification_verified_at",
+            "id_verification_last_checked_at",
+            "id_verification_last_error",
             "housing_verification_status",
             "verification_access_status",
             "verification_payment_status",
@@ -78,3 +88,16 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
 
     def get_can_apply(self, obj):
         return obj.id_verification_status == AdopterProfile.VerificationStatus.VERIFIED
+
+    def get_verification_payment_paid_at(self, obj):
+        if obj.verification_payment_status != AdopterProfile.VerificationPaymentStatus.PAID:
+            return None
+        payment = (
+            obj.payments.filter(
+                kind=WooferPayment.Kind.FULL_VERIFICATION,
+                status=WooferPayment.Status.PAID,
+            )
+            .order_by("-paid_at", "-created_at")
+            .first()
+        )
+        return getattr(payment, "paid_at", None)

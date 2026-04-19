@@ -32,6 +32,23 @@ def load_local_env() -> None:
 
 load_local_env()
 
+
+def _parse_amount_mapping(raw_value: str) -> dict[int, str]:
+    items: dict[int, str] = {}
+    for chunk in (raw_value or "").split(","):
+        piece = chunk.strip()
+        if not piece or "=" not in piece:
+            continue
+        amount_text, value = piece.split("=", 1)
+        try:
+            amount_cents = int(amount_text.strip())
+        except (TypeError, ValueError):
+            continue
+        resolved = value.strip()
+        if amount_cents > 0 and resolved:
+            items[amount_cents] = resolved
+    return items
+
 ENVIRONMENT = os.getenv("ENVIRONMENT", "dev")
 # Dev auth fence, must be explicitly enabled (defaults OFF)
 WOOFER_ALLOW_DEV_AUTH = os.getenv("WOOFER_ALLOW_DEV_AUTH", "0") == "1"
@@ -58,6 +75,33 @@ WOOFER_AI_OPENAI_PHOTO_REASONING_EFFORT = os.getenv("WOOFER_AI_OPENAI_PHOTO_REAS
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_API_BASE_URL = os.getenv("OPENAI_API_BASE_URL", "https://api.openai.com/v1")
 WOOFER_PUBLIC_API_BASE_URL = os.getenv("WOOFER_PUBLIC_API_BASE_URL", "http://127.0.0.1:8000")
+WOOFER_PUBLIC_WEB_BASE_URL = os.getenv("WOOFER_PUBLIC_WEB_BASE_URL", "http://127.0.0.1:8001")
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
+STRIPE_PUBLISHABLE_KEY = os.getenv("STRIPE_PUBLISHABLE_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+STRIPE_API_VERSION = os.getenv("STRIPE_API_VERSION", "2026-02-25.clover")
+WOOFER_STRIPE_USE_ENV_PROXY = os.getenv("WOOFER_STRIPE_USE_ENV_PROXY", "0").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+STRIPE_FULL_VERIFICATION_PRICE_ID = os.getenv("STRIPE_FULL_VERIFICATION_PRICE_ID", "").strip()
+WOOFER_PAYMENT_CURRENCY = os.getenv("WOOFER_PAYMENT_CURRENCY", "usd")
+WOOFER_FULL_VERIFICATION_PRICE_CENTS = int(
+    os.getenv("WOOFER_FULL_VERIFICATION_PRICE_CENTS", "1200")
+)
+WOOFER_DONATION_AMOUNTS = [
+    int(value.strip())
+    for value in os.getenv("WOOFER_DONATION_AMOUNTS", "500,1500,3000").split(",")
+    if value.strip()
+]
+STRIPE_DONATION_PRICE_IDS = _parse_amount_mapping(
+    os.getenv("STRIPE_DONATION_PRICE_IDS", "")
+)
+STRIPE_DONATION_PAYMENT_LINKS = _parse_amount_mapping(
+    os.getenv("STRIPE_DONATION_PAYMENT_LINKS", "")
+)
 
 
 ALLOWED_HOSTS = [

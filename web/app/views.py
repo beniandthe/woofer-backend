@@ -3,6 +3,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from .api_client import (
     WooferAPIError,
@@ -108,8 +110,8 @@ ACCOUNT_FAQ_ITEMS = [
         "answer": "It unlocks applications and adds a stronger identity signal to your rescue handoff.",
     },
     {
-        "question": "What does full verification add?",
-        "answer": "It adds proof of residence and home photos so rescues can understand your setup faster.",
+        "question": "What does the Rescue-Ready Packet add?",
+        "answer": "It adds proof of residence and home photos so rescues can understand your setup faster. It is not a background check.",
     },
 ]
 
@@ -354,6 +356,83 @@ def _can_apply(profile):
     return str(profile.get("id_verification_status") or "").upper() == "VERIFIED"
 
 
+def _payment_status_label(status):
+    return str(status or "NONE").upper().replace("_", " ").title()
+
+
+def _packet_summary_label(profile):
+    housing_status = str(profile.get("housing_verification_status") or "NOT_STARTED").upper()
+    payment_status = str(profile.get("verification_payment_status") or "NONE").upper()
+
+    if housing_status == "VERIFIED":
+        return "Complete"
+    if housing_status == "IN_REVIEW":
+        return "In Review"
+    if payment_status == "PAID":
+        return "Unlocked"
+    if payment_status == "PENDING":
+        return "Payment Pending"
+    return "Locked"
+
+
+def _format_status_timestamp(value, *, prefix):
+    raw_value = str(value or "").strip()
+    if not raw_value:
+        return ""
+
+    parsed = parse_datetime(raw_value)
+    if parsed is None:
+        return ""
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+    localized = timezone.localtime(parsed)
+    return f"{prefix} {localized.strftime('%b %d, %Y')}"
+
+
+def _build_account_verification_overview(account, profile):
+    can_apply = _can_apply(profile)
+    packet_label = _packet_summary_label(profile)
+    id_status = str(profile.get("id_verification_status") or "NOT_STARTED").upper()
+
+    if can_apply and packet_label == "Complete":
+        headline = "Your account is rescue-ready"
+        copy = "ID verification is complete, applications are unlocked, and your Rescue-Ready Packet is fully on file."
+    elif can_apply and packet_label in {"Unlocked", "In Review"}:
+        headline = "Applications are unlocked"
+        copy = "Your identity is verified, and your Rescue-Ready Packet is moving through the stronger handoff flow."
+    elif can_apply:
+        headline = "Applications are unlocked"
+        copy = "Your identity is verified. Add the Rescue-Ready Packet if you want rescues to see more home context."
+    elif id_status == "IN_REVIEW":
+        headline = "Identity verification is in review"
+        copy = "Woofer is waiting on Stripe Identity before applications can unlock."
+    else:
+        headline = "Finish ID verification to apply"
+        copy = "Woofer only unlocks applications after Stripe Identity confirms your government ID and selfie."
+
+    return {
+        "headline": headline,
+        "copy": copy,
+        "application_status": "Unlocked" if can_apply else "Locked",
+        "packet_status": packet_label,
+        "identity_complete": can_apply,
+        "packet_complete": packet_label == "Complete",
+        "packet_active": packet_label in {"Unlocked", "In Review", "Complete"},
+        "identity_meta": _format_status_timestamp(
+            profile.get("id_verification_verified_at"),
+            prefix="Verified on",
+        ),
+        "packet_meta": _format_status_timestamp(
+            profile.get("verification_payment_paid_at"),
+            prefix="Paid on",
+        ),
+    }
+
+
+def _absolute_url(request, path):
+    return request.build_absolute_uri(path)
+
+
 def _profile_readiness(account, profile):
     required_values = [
         account.get("first_name"),
@@ -402,16 +481,21 @@ def _verification_readiness_items(account, profile):
     ]
 
 
-def _build_verification_setup(account, profile):
+def _build_verification_setup(account, profile, payment_catalog=None):
     assets = profile.get("verification_assets", {}) or {}
     counts = assets.get("counts", {}) or {}
     readiness_items = _verification_readiness_items(account, profile)
+    payment_catalog = payment_catalog or {}
+    full_verification_plan = payment_catalog.get("full_verification", {}) or {}
+    payment_status = str(profile.get("verification_payment_status") or "NONE").upper()
+    id_status = str(profile.get("id_verification_status") or "NOT_STARTED").upper()
+    id_provider = str(profile.get("id_verification_provider") or "").strip()
+    id_error = str(profile.get("id_verification_last_error") or "").strip()
+    has_identity_session = bool(profile.get("stripe_identity_verification_session_id"))
     identity_ready = bool(
         account.get("first_name")
         and account.get("last_name")
         and account.get("email")
-        and profile.get("phone_number")
-        and counts.get("id_document")
     )
     full_ready = bool(
         all(item["ready"] for item in readiness_items)
@@ -420,26 +504,51 @@ def _build_verification_setup(account, profile):
     )
     return {
         "package": VERIFICATION_PACKAGE,
+        "full_verification_plan": full_verification_plan,
         "can_apply": _can_apply(profile),
         "readiness_items": readiness_items,
         "identity_ready": identity_ready,
         "full_ready": full_ready,
-        "id_status": str(profile.get("id_verification_status") or "NOT_STARTED").upper(),
-        "id_label": str(profile.get("id_verification_status") or "NOT_STARTED").upper().replace("_", " ").title(),
+        "id_status": id_status,
+        "id_label": id_status.replace("_", " ").title(),
+        "id_provider": id_provider,
+        "id_error": id_error,
+        "id_verified_at": profile.get("id_verification_verified_at"),
+        "id_verified_label": _format_status_timestamp(
+            profile.get("id_verification_verified_at"),
+            prefix="Verified on",
+        ),
+        "payment_paid_at": profile.get("verification_payment_paid_at"),
+        "payment_paid_label": _format_status_timestamp(
+            profile.get("verification_payment_paid_at"),
+            prefix="Paid on",
+        ),
+        "has_identity_session": has_identity_session,
+        "identity_cta_label": (
+            "Verified with Stripe"
+            if id_status == "VERIFIED"
+            else "Continue with Stripe"
+            if has_identity_session
+            else "Verify with Stripe"
+        ),
         "full_status": str(profile.get("housing_verification_status") or "NOT_STARTED").upper(),
         "full_label": str(profile.get("housing_verification_status") or "NOT_STARTED").upper().replace("_", " ").title(),
+        "payment_status": payment_status,
+        "payment_label": _payment_status_label(payment_status),
+        "full_payment_unlocked": payment_status == "PAID",
+        "packet_summary_label": _packet_summary_label(profile),
         "assets": assets,
         "status_steps": [
             {
-                "label": "Upload ID",
-                "complete": bool(counts.get("id_document")),
+                "label": "Start ID verification",
+                "complete": bool(has_identity_session or id_status == "VERIFIED"),
             },
             {
                 "label": "Identity verified",
-                "complete": str(profile.get("id_verification_status") or "").upper() == "VERIFIED",
+                "complete": id_status == "VERIFIED",
             },
             {
-                "label": "Full verification ready",
+                "label": "Rescue-ready packet ready",
                 "complete": str(profile.get("housing_verification_status") or "").upper() == "VERIFIED",
             },
         ],
@@ -462,10 +571,10 @@ def _build_account_verifications(account, profile):
         (
             "Identity verification",
             "id_verification_status",
-            "Upload an ID to unlock applications.",
+            "Verify your government ID and selfie with Stripe to unlock applications.",
         ),
         (
-            "Full verification",
+            "Rescue-Ready Packet",
             "housing_verification_status",
             "Add proof of residence and home photos for a stronger handoff.",
         ),
@@ -482,14 +591,6 @@ def _build_account_verifications(account, profile):
 
     items.append(
         {
-            "label": "Uploaded ID",
-            "status": "On file" if counts.get("id_document") else "Needed",
-            "tone": "action-required" if counts.get("id_document") else "",
-            "copy": "Required before you can apply.",
-        }
-    )
-    items.append(
-        {
             "label": "Proof of residence",
             "status": "On file" if counts.get("residence_proof") else "Needed",
             "tone": "action-required" if counts.get("residence_proof") else "",
@@ -502,6 +603,16 @@ def _build_account_verifications(account, profile):
             "status": f"{counts.get('home_photos', 0)} uploaded" if counts.get("home_photos", 0) else "Needed",
             "tone": "action-required" if counts.get("home_photos", 0) else "",
             "copy": "Shows rescues what your space looks like.",
+        }
+    )
+    items.append(
+        {
+            "label": "Rescue-Ready Packet payment",
+            "status": _payment_status_label(profile.get("verification_payment_status")),
+            "tone": "action-required"
+            if str(profile.get("verification_payment_status") or "").upper() == "PAID"
+            else "",
+            "copy": "A one-time unlock for the stronger rescue packet.",
         }
     )
 
@@ -518,7 +629,7 @@ def _build_account_verifications(account, profile):
             "label": "Applications",
             "status": "Unlocked" if _can_apply(profile) else "Locked",
             "tone": "action-required" if _can_apply(profile) else "",
-            "copy": "ID verification unlocks apply. Full verification adds more context.",
+            "copy": "ID verification unlocks apply. The Rescue-Ready Packet adds more context.",
         }
     )
     return items
@@ -883,6 +994,7 @@ def account(request):
                         "work_schedule_options": WORK_SCHEDULE_OPTIONS,
                         "feed_modes": FEED_MODES,
                         "verification_items": _build_account_verifications(account_payload, profile_payload),
+                        "verification_overview": _build_account_verification_overview(account_payload, profile_payload),
                         "faq_items": ACCOUNT_FAQ_ITEMS,
                     },
                     status=400,
@@ -900,6 +1012,7 @@ def account(request):
                 "work_schedule_options": WORK_SCHEDULE_OPTIONS,
                 "feed_modes": FEED_MODES,
                 "verification_items": _build_account_verifications(account_data, profile_data),
+                "verification_overview": _build_account_verification_overview(account_data, profile_data),
                 "faq_items": ACCOUNT_FAQ_ITEMS,
             },
         )
@@ -912,37 +1025,104 @@ def account_verification(request):
         return redirect(_login_redirect_path(request))
 
     try:
+        payment_state = (request.GET.get("payment") or "").strip().lower()
+        session_id = (request.GET.get("session_id") or "").strip()
+        identity_state = (request.GET.get("identity") or "").strip().lower()
+        if payment_state == "success" and session_id:
+            try:
+                api_post("/api/v1/payments/confirm", {"session_id": session_id}, request=request)
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
+                return redirect("/account/verification/?msg=payment_incomplete")
+            return redirect("/account/verification/?msg=payment_success")
+        if payment_state == "cancelled":
+            return redirect("/account/verification/?msg=payment_cancelled")
+        if identity_state == "return":
+            try:
+                confirm_result = api_post(
+                    "/api/v1/profile/verification/id/confirm",
+                    {},
+                    request=request,
+                )
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
+                return redirect("/account/verification/?msg=identity_retry")
+            confirmed_profile = (confirm_result.get("data", {}) or {})
+            id_status = str(
+                confirmed_profile.get("id_verification_status") or "NOT_STARTED"
+            ).upper()
+            if id_status == "VERIFIED":
+                return redirect("/account/verification/?msg=identity_verified")
+            if id_status == "IN_REVIEW":
+                return redirect("/account/verification/?msg=identity_reviewing")
+            return redirect("/account/verification/?msg=identity_retry")
+
         account_result = api_get("/api/v1/me", request=request)
         account_data = account_result.get("data", {}) or {}
         profile_result = api_get("/api/v1/profile", request=request)
         profile_data = profile_result.get("data", {}) or {}
-        setup = _build_verification_setup(account_data, profile_data)
+        payment_catalog = (api_get("/api/v1/payments/plans", request=request).get("data", {}) or {})
+        setup = _build_verification_setup(account_data, profile_data, payment_catalog)
 
         if request.method == "POST":
             action = (request.POST.get("action") or "").strip()
             try:
-                if action == "upload_id_document":
-                    uploaded = request.FILES.get("id_document")
-                    if not uploaded:
-                        raise WooferAPIError(400, {"error": {"details": {"file": ["Choose an ID file first."]}}})
-                    api_post_multipart(
-                        "/api/v1/profile/verification-assets",
-                        form_body={"kind": "ID_DOCUMENT"},
-                        files={
-                            "file": (
-                                getattr(uploaded, "name", "id-document"),
-                                uploaded,
-                                getattr(uploaded, "content_type", "application/octet-stream"),
-                            )
+                if action == "start_full_verification_checkout":
+                    success_url = _absolute_url(
+                        request,
+                        "/account/verification/?payment=success&session_id={CHECKOUT_SESSION_ID}",
+                    )
+                    cancel_url = _absolute_url(
+                        request,
+                        "/account/verification/?payment=cancelled",
+                    )
+                    checkout_result = api_post(
+                        "/api/v1/payments/full-verification/checkout",
+                        {
+                            "success_url": success_url,
+                            "cancel_url": cancel_url,
                         },
                         request=request,
                     )
-                    refreshed_profile = (api_get("/api/v1/profile", request=request).get("data", {}) or profile_data)
-                    refreshed_setup = _build_verification_setup(account_data, refreshed_profile)
-                    if refreshed_setup["identity_ready"] and refreshed_setup["id_status"] == "NOT_STARTED":
-                        api_post("/api/v1/profile/verification/id-submit", {}, request=request)
-                        return redirect("/account/verification/?msg=id_submitted")
-                    return redirect("/account/verification/?msg=id_uploaded")
+                    checkout_url = (
+                        (checkout_result.get("data", {}) or {}).get("checkout_url") or ""
+                    )
+                    if checkout_url:
+                        return redirect(checkout_url)
+                    raise WooferAPIError(
+                        400,
+                        {"error": {"details": {"payment": ["Woofer could not open Stripe Checkout."]}}},
+                    )
+                if action == "start_identity_verification":
+                    return_url = _absolute_url(
+                        request,
+                        "/account/verification/?identity=return",
+                    )
+                    identity_result = api_post(
+                        "/api/v1/profile/verification/id/start",
+                        {"return_url": return_url},
+                        request=request,
+                    )
+                    verification_url = (
+                        (identity_result.get("data", {}) or {}).get("verification_url")
+                        or ""
+                    )
+                    if verification_url:
+                        return redirect(verification_url)
+                    raise WooferAPIError(
+                        400,
+                        {
+                            "error": {
+                                "details": {
+                                    "verification": [
+                                        "Woofer could not open Stripe Identity."
+                                    ]
+                                }
+                            }
+                        },
+                    )
                 if action == "upload_residence_proof":
                     uploaded = request.FILES.get("residence_proof")
                     if not uploaded:
@@ -977,12 +1157,6 @@ def account_verification(request):
                         request=request,
                     )
                     return redirect("/account/verification/?msg=home_photo_uploaded")
-                if action == "delete_id_document":
-                    asset_id = (request.POST.get("asset_id") or "").strip()
-                    if not asset_id:
-                        raise WooferAPIError(400, {"error": {"details": {"asset": ["That ID file could not be found."]}}})
-                    api_delete(f"/api/v1/profile/verification-assets/{asset_id}", request=request)
-                    return redirect("/account/verification/?msg=id_removed")
                 if action == "delete_residence_proof":
                     asset_id = (request.POST.get("asset_id") or "").strip()
                     if not asset_id:
@@ -995,9 +1169,6 @@ def account_verification(request):
                         raise WooferAPIError(400, {"error": {"details": {"asset": ["That home photo could not be found."]}}})
                     api_delete(f"/api/v1/profile/verification-assets/{asset_id}", request=request)
                     return redirect("/account/verification/?msg=home_photo_removed")
-                if action == "submit_identity":
-                    api_post("/api/v1/profile/verification/id-submit", {}, request=request)
-                    return redirect("/account/verification/?msg=id_submitted")
                 if action == "submit_full":
                     api_post("/api/v1/profile/verification/full-submit", {}, request=request)
                     return redirect("/account/verification/?msg=full_submitted")
@@ -1012,6 +1183,7 @@ def account_verification(request):
                         "account": account_data,
                         "profile": profile_data,
                         "setup": setup,
+                        "payment_catalog": payment_catalog,
                         "msg": request.GET.get("msg"),
                         "error_message": _auth_form_error(error),
                         },
@@ -1026,6 +1198,82 @@ def account_verification(request):
                 "account": account_data,
                 "profile": profile_data,
                 "setup": setup,
+                "payment_catalog": payment_catalog,
+                "msg": request.GET.get("msg"),
+                "error_message": None,
+            },
+        )
+    except WooferAPIError as error:
+        return _render_api_error(request, error)
+
+
+def support(request):
+    try:
+        payment_state = (request.GET.get("payment") or "").strip().lower()
+        session_id = (request.GET.get("session_id") or "").strip()
+        if payment_state == "success" and session_id:
+            try:
+                api_post("/api/v1/payments/confirm", {"session_id": session_id}, request=request)
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
+                return redirect("/support/?msg=payment_incomplete")
+            return redirect("/support/?msg=payment_success")
+        if payment_state == "cancelled":
+            return redirect("/support/?msg=payment_cancelled")
+
+        payment_catalog = (api_get("/api/v1/payments/plans", request=request).get("data", {}) or {})
+        account = get_backend_account(request) or {}
+
+        if request.method == "POST":
+            action = (request.POST.get("action") or "").strip()
+            if action == "start_donation_checkout":
+                amount_cents = int(request.POST.get("amount_cents") or 0)
+                success_url = _absolute_url(
+                    request,
+                    "/support/?payment=success&session_id={CHECKOUT_SESSION_ID}",
+                )
+                cancel_url = _absolute_url(request, "/support/?payment=cancelled")
+                try:
+                    checkout_result = api_post(
+                        "/api/v1/payments/donations/checkout",
+                        {
+                            "amount_cents": amount_cents,
+                            "success_url": success_url,
+                            "cancel_url": cancel_url,
+                        },
+                        request=request,
+                    )
+                    checkout_url = (
+                        (checkout_result.get("data", {}) or {}).get("checkout_url") or ""
+                    )
+                    if checkout_url:
+                        return redirect(checkout_url)
+                    raise WooferAPIError(
+                        400,
+                        {"error": {"details": {"payment": ["Woofer could not open Stripe Checkout."]}}},
+                    )
+                except WooferAPIError as error:
+                    if error.status_code >= 500:
+                        return _render_api_error(request, error)
+                    return render(
+                        request,
+                        "support.html",
+                        {
+                            "account": account,
+                            "payment_catalog": payment_catalog,
+                            "msg": request.GET.get("msg"),
+                            "error_message": _auth_form_error(error),
+                        },
+                        status=400,
+                    )
+
+        return render(
+            request,
+            "support.html",
+            {
+                "account": account,
+                "payment_catalog": payment_catalog,
                 "msg": request.GET.get("msg"),
                 "error_message": None,
             },

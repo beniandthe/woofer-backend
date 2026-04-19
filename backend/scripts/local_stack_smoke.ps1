@@ -152,6 +152,10 @@ $accountVerificationPage = Get-UrlResponse -Url "$WebBaseUrl/account/verificatio
 if ($accountVerificationPage.status -ne 200) {
     throw "Web account verification returned HTTP $($accountVerificationPage.status)"
 }
+$supportPage = Get-UrlResponse -Url "$WebBaseUrl/support/"
+if ($supportPage.status -ne 200) {
+    throw "Web support returned HTTP $($supportPage.status)"
+}
 $applicationsPage = Get-UrlResponse -Url "$WebBaseUrl/applications/"
 if ($applicationsPage.status -ne 200) {
     throw "Web applications returned HTTP $($applicationsPage.status)"
@@ -214,6 +218,7 @@ Write-Host "Web app home (newest): $WebBaseUrl/app/?mode=newest"
 Write-Host "Web profile: $WebBaseUrl/profile/"
 Write-Host "Web account: $WebBaseUrl/account/"
 Write-Host "Web account verification: $WebBaseUrl/account/verification/"
+Write-Host "Web support: $WebBaseUrl/support/"
 Write-Host "Web applications: $WebBaseUrl/applications/"
 Write-Host "Web listing review: $WebBaseUrl/review/listings/?publish_state=HELD"
 Write-Host "Web enrichment review: $WebBaseUrl/review/enrichment/"

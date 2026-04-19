@@ -9,6 +9,7 @@ from .models import (
     PetAIEnrichment,
     RiskClassification,
     VisibilityScore,
+    WooferPayment,
 )
 
 
@@ -193,6 +194,27 @@ class AdopterProfileAdmin(admin.ModelAdmin):
         "activity_level",
         "experience_level",
     )
+
+
+@admin.register(WooferPayment)
+class WooferPaymentAdmin(admin.ModelAdmin):
+    list_display = (
+        "payment_id",
+        "kind",
+        "status",
+        "profile",
+        "amount_cents",
+        "currency",
+        "paid_at",
+        "created_at",
+    )
+    search_fields = (
+        "payment_id",
+        "stripe_checkout_session_id",
+        "stripe_payment_intent_id",
+        "profile__user__email",
+    )
+    list_filter = ("kind", "status", "currency")
 
 
 @admin.register(RiskClassification)

@@ -35,4 +35,5 @@ urlpatterns = [
     path("community/", views.community, name="community"),
     path("privacy/", views.privacy, name="privacy"),
     path("terms/", views.terms, name="terms"),
+    path("support/", views.support, name="support"),
 ]

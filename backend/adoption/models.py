@@ -578,6 +578,9 @@ class AdopterProfile(models.Model):
         IN_REVIEW = "IN_REVIEW"
         VERIFIED = "VERIFIED"
 
+    class IdentityVerificationProvider(models.TextChoices):
+        STRIPE_IDENTITY = "STRIPE_IDENTITY"
+
     class VerificationAccessStatus(models.TextChoices):
         NOT_REQUESTED = "NOT_REQUESTED"
         REQUESTED = "REQUESTED"
@@ -645,6 +648,20 @@ class AdopterProfile(models.Model):
         choices=VerificationStatus.choices,
         default=VerificationStatus.NOT_STARTED,
     )
+    id_verification_provider = models.CharField(max_length=32, blank=True, default="")
+    stripe_identity_verification_session_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+    stripe_identity_last_verification_report_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+    id_verification_verified_at = models.DateTimeField(null=True, blank=True)
+    id_verification_last_checked_at = models.DateTimeField(null=True, blank=True)
+    id_verification_last_error = models.CharField(max_length=255, blank=True, default="")
     housing_verification_status = models.CharField(
         max_length=20,
         choices=VerificationStatus.choices,
@@ -691,6 +708,58 @@ class AdopterVerificationAsset(models.Model):
         indexes = [
             models.Index(fields=["kind", "-uploaded_at"]),
             models.Index(fields=["profile", "kind"]),
+        ]
+
+
+class WooferPayment(models.Model):
+    class Kind(models.TextChoices):
+        FULL_VERIFICATION = "FULL_VERIFICATION"
+        DONATION = "DONATION"
+
+    class Provider(models.TextChoices):
+        STRIPE = "STRIPE"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING"
+        PAID = "PAID"
+        CANCELED = "CANCELED"
+        FAILED = "FAILED"
+        EXPIRED = "EXPIRED"
+
+    payment_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    profile = models.ForeignKey(
+        AdopterProfile,
+        on_delete=models.CASCADE,
+        related_name="payments",
+        null=True,
+        blank=True,
+    )
+    kind = models.CharField(max_length=32, choices=Kind.choices)
+    provider = models.CharField(
+        max_length=20,
+        choices=Provider.choices,
+        default=Provider.STRIPE,
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    amount_cents = models.PositiveIntegerField()
+    currency = models.CharField(max_length=3, default="usd")
+    stripe_checkout_session_id = models.CharField(max_length=255, blank=True, default="")
+    stripe_payment_intent_id = models.CharField(max_length=255, blank=True, default="")
+    checkout_url = models.URLField(max_length=2000, blank=True, default="")
+    metadata = models.JSONField(default=dict, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["kind", "status", "-created_at"]),
+            models.Index(fields=["profile", "kind", "-created_at"]),
+            models.Index(fields=["stripe_checkout_session_id"]),
         ]
 
 

@@ -74,6 +74,9 @@ class HandoffPayloadBuilder:
                     "home_postal_code": getattr(profile, "home_postal_code", "") or "",
                 },
                 "verification": verification,
+                "payment_snapshot": {
+                    "verification_payment_status": profile.verification_payment_status,
+                },
             },
             "application": {
                 "message": applicant_message,

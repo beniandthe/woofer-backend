@@ -9,22 +9,28 @@
         <p class="page-subtitle">Woofer's mission to ensure that pets find their forever home is rooted in our assurance to organizations that forever parents can provide the care and love each listed pet deserves.</p>
     </section>
 
-    {% if msg == "id_uploaded" %}
-    <div class="notice"><strong>ID uploaded.</strong> Your identity file is now on your account.</div>
-    {% elif msg == "id_removed" %}
-    <div class="notice"><strong>ID removed.</strong> Upload a new one whenever you are ready.</div>
+    {% if msg == "identity_verified" %}
+    <div class="notice notice--success"><strong>ID verified.</strong> Woofer can now unlock applications on your account.</div>
+    {% elif msg == "identity_reviewing" %}
+    <div class="notice notice--waiting"><strong>Still reviewing.</strong> Stripe Identity is still processing your verification.</div>
+    {% elif msg == "identity_retry" %}
+    <div class="notice"><strong>Needs another try.</strong> Stripe Identity needs a fresh document or selfie before Woofer can unlock applications.</div>
     {% elif msg == "residence_uploaded" %}
-    <div class="notice"><strong>Proof of residence uploaded.</strong> Woofer added it to your verification packet.</div>
+    <div class="notice notice--success"><strong>Proof of residence uploaded.</strong> Woofer added it to your verification packet.</div>
     {% elif msg == "residence_removed" %}
     <div class="notice"><strong>Proof of residence removed.</strong> Upload a new file whenever you are ready.</div>
     {% elif msg == "home_photo_uploaded" %}
-    <div class="notice"><strong>Home photo uploaded.</strong> Your home verification packet has been updated.</div>
+    <div class="notice notice--success"><strong>Home photo uploaded.</strong> Your home verification packet has been updated.</div>
     {% elif msg == "home_photo_removed" %}
     <div class="notice"><strong>Home photo removed.</strong> Add another one whenever you are ready.</div>
-    {% elif msg == "id_submitted" %}
-    <div class="notice"><strong>Identity verification submitted.</strong> Woofer will hold applications until that review is complete.</div>
     {% elif msg == "full_submitted" %}
-    <div class="notice"><strong>Full verification submitted.</strong> Your stronger shelter packet is now queued for review.</div>
+    <div class="notice notice--success"><strong>Rescue-Ready Packet submitted.</strong> Your stronger shelter packet is now queued for review.</div>
+    {% elif msg == "payment_success" %}
+    <div class="notice notice--success"><strong>Payment complete.</strong> The Rescue-Ready Packet is now unlocked on your account.</div>
+    {% elif msg == "payment_cancelled" %}
+    <div class="notice"><strong>Checkout cancelled.</strong> You can come back whenever you are ready.</div>
+    {% elif msg == "payment_incomplete" %}
+    <div class="notice notice--waiting"><strong>Payment still pending.</strong> Stripe has not marked that checkout complete yet.</div>
     {% elif msg == "incomplete" %}
     <div class="notice"><strong>Almost there.</strong> Add the missing details or uploads first.</div>
     {% endif %}
@@ -47,8 +53,8 @@
                     <strong class="verification-summary__value">{{ setup.id_label }}</strong>
                 </div>
                 <div class="verification-summary__item">
-                    <span class="verification-summary__label">Full verification</span>
-                    <strong class="verification-summary__value">{{ setup.full_label }}</strong>
+                    <span class="verification-summary__label">Rescue-ready packet</span>
+                    <strong class="verification-summary__value">{{ setup.packet_summary_label }}</strong>
                 </div>
             </div>
         </section>
@@ -56,46 +62,83 @@
         <section class="panel panel--section stack">
             <div>
                 <h2 class="section-title">Identity verification</h2>
-                <p class="section-copy">Upload one clear photo or scan of your ID.</p>
+                <p class="section-copy">Verify your government ID and selfie through Stripe Identity. Woofer unlocks applications only after that verification succeeds.</p>
             </div>
 
             <div class="stack stack--compact">
                 <div class="account-status-row">
                     <div class="account-status-row__copy">
-                        <strong>ID on file</strong>
-                        {% if setup.assets.id_document %}
-                        <div class="section-copy file-inline">
-                            <span>{{ setup.assets.id_document.original_name }}</span>
-                            <form method="post">
-                                {% csrf_token %}
-                                <input type="hidden" name="action" value="delete_id_document" />
-                                <input type="hidden" name="asset_id" value="{{ setup.assets.id_document.asset_id }}" />
-                                <button type="submit" class="icon-button icon-button--danger" aria-label="Remove ID document">&times;</button>
-                            </form>
+                        <strong>Verify with Stripe</strong>
+                        {% if setup.id_status == "VERIFIED" %}
+                        <div class="verification-complete">
+                            <span class="verification-complete__icon" aria-hidden="true">✓</span>
+                            <div class="verification-complete__copy">
+                                <strong>ID verification complete</strong>
+                                <p class="section-copy">Applications are unlocked on this account.</p>
+                            </div>
                         </div>
+                        <p class="section-copy">Woofer confirmed your identity through Stripe Identity.</p>
+                        {% elif setup.id_error %}
+                        <p class="section-copy">{{ setup.id_error }}</p>
                         {% else %}
-                        <p class="section-copy">No ID uploaded yet.</p>
+                        <p class="section-copy">This hosted flow checks a government ID and matching selfie without Woofer emailing raw identity documents to rescues.</p>
+                        {% endif %}
+                        {% if setup.id_provider %}
+                        <p class="section-copy">Provider: Stripe Identity</p>
+                        {% endif %}
+                        {% if setup.id_verified_label %}
+                        <p class="meta-line verification-meta">{{ setup.id_verified_label }}</p>
+                        {% endif %}
+                        {% if setup.id_status != "VERIFIED" %}
+                        <form method="post" class="verification-payment-action">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="start_identity_verification" />
+                            <button type="submit" class="button-link">{{ setup.identity_cta_label }}</button>
+                        </form>
+                        {% else %}
+                        <p class="section-copy">Applications are unlocked on this account.</p>
                         {% endif %}
                     </div>
-                    <span class="status-text {% if setup.assets.counts.id_document %}status-text--ready{% endif %}">{% if setup.assets.counts.id_document %}Ready{% else %}Needed{% endif %}</span>
+                    <span class="status-text {% if setup.id_status == 'VERIFIED' %}status-text--ready{% elif setup.id_status == 'IN_REVIEW' %}status-text--waiting{% endif %}">{{ setup.id_label }}</span>
                 </div>
             </div>
-
-            <form method="post" enctype="multipart/form-data" class="verification-upload-stack">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="upload_id_document" />
-                <label class="verification-upload__field">
-                    Upload ID
-                    <input type="file" name="id_document" accept="image/*,.pdf" />
-                </label>
-                <button type="submit" class="button-link">Upload</button>
-            </form>
         </section>
 
         <section class="panel panel--section stack">
             <div>
-                <h2 class="section-title">Full verification</h2>
-                <p class="section-copy">Add proof of residence and a few home photos.</p>
+                <h2 class="section-title">Rescue-Ready Packet</h2>
+                <p class="section-copy">Add proof of residence and a few home photos for a stronger rescue handoff. This is not a background check.</p>
+            </div>
+
+                <div class="account-status-row">
+                    <div class="account-status-row__copy">
+                        <strong>Rescue-Ready Packet unlock</strong>
+                        {% if setup.full_payment_unlocked %}
+                        <div class="verification-complete">
+                            <span class="verification-complete__icon" aria-hidden="true">✓</span>
+                            <div class="verification-complete__copy">
+                                <strong>Payment confirmed</strong>
+                                <p class="section-copy">Your Rescue-Ready Packet is unlocked on this account.</p>
+                                {% if setup.payment_paid_label %}
+                                <p class="meta-line verification-meta">{{ setup.payment_paid_label }}</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        {% if setup.full_verification_plan.enabled %}
+                        <p class="section-copy">{{ setup.full_verification_plan.price_display }} one time. {{ setup.full_verification_plan.description }}</p>
+                        {% if not setup.full_payment_unlocked %}
+                    <form method="post" class="verification-payment-action">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="start_full_verification_checkout" />
+                        <button type="submit" class="button-link">Continue to payment</button>
+                    </form>
+                    {% endif %}
+                    {% else %}
+                    <p class="section-copy">Payment setup is coming online now.</p>
+                    {% endif %}
+                </div>
+                <span class="status-text {% if setup.full_payment_unlocked %}status-text--ready{% elif setup.payment_status == 'PENDING' %}status-text--waiting{% endif %}">{{ setup.payment_label }}</span>
             </div>
 
             <div class="stack stack--compact">
@@ -183,8 +226,25 @@
             <form method="post" class="toolbar verification-submit">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="submit_full" />
-                <button type="submit">Submit full verification</button>
+                <button type="submit" {% if not setup.full_payment_unlocked %}disabled{% endif %}>Submit Rescue-Ready Packet</button>
             </form>
+            {% if setup.full_status == "IN_REVIEW" %}
+            <div class="verification-complete verification-complete--waiting verification-submit-note">
+                <span class="verification-complete__icon" aria-hidden="true">•</span>
+                <div class="verification-complete__copy">
+                    <strong>Rescue-Ready Packet submitted</strong>
+                    <p class="section-copy">Woofer has your packet in review and will keep this status updated here.</p>
+                </div>
+            </div>
+            {% elif setup.full_status == "VERIFIED" %}
+            <div class="verification-complete verification-submit-note">
+                <span class="verification-complete__icon" aria-hidden="true">✓</span>
+                <div class="verification-complete__copy">
+                    <strong>Rescue-Ready Packet complete</strong>
+                    <p class="section-copy">Your stronger rescue packet is fully on file and ready to travel with applications.</p>
+                </div>
+            </div>
+            {% endif %}
         </section>
     </div>
 {% endblock %}

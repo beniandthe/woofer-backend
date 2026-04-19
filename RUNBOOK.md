@@ -263,6 +263,50 @@ Optional:
 
     .\backend\scripts\check_openai_readiness.ps1
 
+### Woofer payments
+Woofer's current payment model is intentionally one-time and optional:
+
+- ID verification unlocks applications and stays outside the paid lane
+- the Rescue-Ready Packet is a one-time payment that unlocks the stronger rescue packet
+- donations are separate one-time support payments
+
+Recommended env:
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `WOOFER_STRIPE_USE_ENV_PROXY=0` unless you intentionally need Stripe to honor local proxy env vars
+- `STRIPE_FULL_VERIFICATION_PRICE_ID`
+- `WOOFER_FULL_VERIFICATION_PRICE_CENTS=1200`
+- `WOOFER_DONATION_AMOUNTS=500,1500,3000`
+- `STRIPE_DONATION_PRICE_IDS=500=price_x,1500=price_y,3000=price_z`
+- `STRIPE_DONATION_PAYMENT_LINKS=500=https://buy.stripe.com/...,1500=https://buy.stripe.com/...`
+- `WOOFER_PAYMENT_CURRENCY=usd`
+- `WOOFER_PUBLIC_WEB_BASE_URL=http://127.0.0.1:8001`
+
+When Stripe product/price IDs are available, Woofer should use those canonical Stripe catalog objects rather than ad-hoc inline `price_data`.
+When donation payment links are available, prefer those for lightweight public support surfaces.
+
+Current web surfaces:
+- `/account/verification/` for ID verification and the optional Rescue-Ready Packet
+- `/support/` for one-time Woofer donations
+
+Stripe webhook endpoint:
+- `POST /api/v1/stripe/webhook`
+
+Recommended Stripe events:
+- `identity.verification_session.processing`
+- `identity.verification_session.verified`
+- `identity.verification_session.requires_input`
+- `identity.verification_session.canceled`
+- `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `checkout.session.expired`
+
+Product meaning:
+- `ID Verified` is the free application unlock
+- `Rescue-Ready Packet` is the one-time paid document/home-profile packet
+- background checks remain a future product and should stay out of current copy
+
 ### Beta release gate
 Use the Beta release gate when you want one publish-readiness pass instead of running production checks by hand:
 
