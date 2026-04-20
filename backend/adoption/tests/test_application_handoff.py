@@ -1,10 +1,11 @@
 import json
 from django.test import TestCase
 from django.utils import timezone
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
 from django.contrib.auth import get_user_model
-from adoption.models import Organization, Pet, Application, AdopterProfile
+from adoption.models import Organization, Pet, Application, AdopterProfile, AdopterVerificationAsset
 
 User = get_user_model()
 
@@ -12,6 +13,10 @@ User = get_user_model()
 class ApplicationHandoffTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="u", password="pass1234")
+        self.user.first_name = "Amy"
+        self.user.last_name = "Rivera"
+        self.user.email = "amy@example.com"
+        self.user.save(update_fields=["first_name", "last_name", "email"])
         self.org = Organization.objects.create(
             source="TEST",
             source_org_id="org1",
@@ -54,6 +59,20 @@ class ApplicationHandoffTests(TestCase):
         if hasattr(profile, "home_postal_code"):
             profile.home_postal_code = "90012"
         profile.save()
+        AdopterVerificationAsset.objects.create(
+            profile=profile,
+            kind=AdopterVerificationAsset.Kind.RESIDENCE_PROOF,
+            file=SimpleUploadedFile("lease.pdf", b"lease", content_type="application/pdf"),
+            original_name="lease.pdf",
+            content_type="application/pdf",
+        )
+        AdopterVerificationAsset.objects.create(
+            profile=profile,
+            kind=AdopterVerificationAsset.Kind.HOME_PHOTO,
+            file=SimpleUploadedFile("living-room.jpg", b"jpg", content_type="image/jpeg"),
+            original_name="living-room.jpg",
+            content_type="image/jpeg",
+        )
 
     def test_application_persists_profile_snapshot_and_handoff(self):
         client = APIClient()

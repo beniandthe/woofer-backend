@@ -21,9 +21,9 @@ class PaymentPlanService:
         stripe_price_id = str(getattr(settings, "STRIPE_FULL_VERIFICATION_PRICE_ID", "") or "").strip()
         return {
             "code": "full_verification",
-            "name": "Rescue-Ready Packet",
+            "name": "Woofer Verified",
             "description": (
-                "Add proof of residence and home photos for a stronger rescue handoff. This is not a background check."
+                "Unlock Stripe Identity, raise your Woofer application limit, add a Woofer Verified badge, and send stronger trust signals to rescues. This is not a background check."
             ),
             "amount_cents": amount_cents,
             "currency": currency,

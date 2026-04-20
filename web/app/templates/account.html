@@ -137,7 +137,7 @@
                 <div class="stack">
                     <div>
                         <h2 class="section-title">Verifications</h2>
-                        <p class="section-copy">Identity first. Home context second.</p>
+                        <p class="section-copy">Free application readiness first. Optional trust upgrade second.</p>
                     </div>
                     <div class="account-verification-overview">
                         <div class="account-verification-overview__copy">
@@ -145,23 +145,23 @@
                             <p class="section-copy">{{ verification_overview.copy }}</p>
                         </div>
                         <div class="account-verification-overview__states">
-                            <div class="verification-complete {% if not verification_overview.identity_complete %}verification-complete--muted{% endif %}">
-                                <span class="verification-complete__icon" aria-hidden="true">{% if verification_overview.identity_complete %}✓{% else %}•{% endif %}</span>
+                            <div class="verification-complete {% if not verification_overview.application_complete %}verification-complete--muted{% endif %}">
+                                <span class="verification-complete__icon" aria-hidden="true">{% if verification_overview.application_complete %}✓{% else %}•{% endif %}</span>
                             <div class="verification-complete__copy">
-                                <strong>ID verification</strong>
+                                <strong>Application ready</strong>
                                 <p class="section-copy">{{ verification_overview.application_status }}</p>
-                                {% if verification_overview.identity_meta %}
-                                <p class="meta-line verification-meta">{{ verification_overview.identity_meta }}</p>
+                                {% if verification_overview.application_meta %}
+                                <p class="meta-line verification-meta">{{ verification_overview.application_meta }}</p>
                                 {% endif %}
                             </div>
                         </div>
-                        <div class="verification-complete {% if not verification_overview.packet_active %}verification-complete--muted{% elif verification_overview.packet_status == 'In Review' %}verification-complete--waiting{% endif %}">
-                            <span class="verification-complete__icon" aria-hidden="true">{% if verification_overview.packet_complete %}✓{% elif verification_overview.packet_active %}•{% else %}•{% endif %}</span>
+                        <div class="verification-complete {% if not verification_overview.verified_active %}verification-complete--muted{% elif verification_overview.verified_status == 'In Review' %}verification-complete--waiting{% endif %}">
+                            <span class="verification-complete__icon" aria-hidden="true">{% if verification_overview.verified_complete %}✓{% elif verification_overview.verified_active %}•{% else %}•{% endif %}</span>
                             <div class="verification-complete__copy">
-                                <strong>Rescue-Ready Packet</strong>
-                                <p class="section-copy">{{ verification_overview.packet_status }}</p>
-                                {% if verification_overview.packet_meta %}
-                                <p class="meta-line verification-meta">{{ verification_overview.packet_meta }}</p>
+                                <strong>Woofer Verified</strong>
+                                <p class="section-copy">{{ verification_overview.verified_status }}</p>
+                                {% if verification_overview.verified_meta %}
+                                <p class="meta-line verification-meta">{{ verification_overview.verified_meta }}</p>
                                 {% endif %}
                             </div>
                         </div>

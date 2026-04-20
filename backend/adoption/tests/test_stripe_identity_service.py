@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from rest_framework.exceptions import ValidationError
 
 from adoption.models import AdopterProfile
 from adoption.services.stripe_identity_service import StripeIdentityService
@@ -21,6 +22,8 @@ class StripeIdentityServiceTests(TestCase):
             last_name="Rivera",
         )
         self.profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
+        self.profile.verification_payment_status = AdopterProfile.VerificationPaymentStatus.PAID
+        self.profile.save(update_fields=["verification_payment_status", "updated_at"])
 
     @patch("adoption.services.stripe_identity_service.StripeIdentityService._stripe_client")
     def test_create_identity_verification_session_persists_session_reference(self, mock_client):
@@ -47,6 +50,16 @@ class StripeIdentityServiceTests(TestCase):
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.stripe_identity_verification_session_id, "vs_test_123")
         self.assertEqual(self.profile.id_verification_provider, "STRIPE_IDENTITY")
+
+    def test_create_identity_verification_session_requires_payment_unlock(self):
+        self.profile.verification_payment_status = AdopterProfile.VerificationPaymentStatus.NONE
+        self.profile.save(update_fields=["verification_payment_status", "updated_at"])
+
+        with self.assertRaisesMessage(ValidationError, "Unlock Woofer Verified before starting Stripe Identity."):
+            StripeIdentityService.create_identity_verification_session(
+                user=self.user,
+                return_url="https://example.com/account/verification/?identity=return",
+            )
 
     @patch("adoption.services.stripe_identity_service.StripeIdentityService._stripe_client")
     def test_confirm_identity_verification_marks_profile_verified(self, mock_client):

@@ -1,8 +1,9 @@
 import json
 from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from accounts.models import User
-from adoption.models import Organization, Pet, AdopterProfile, Application
+from adoption.models import Organization, Pet, AdopterProfile, AdopterVerificationAsset, Application
 from django.utils import timezone
 
 class ApplicationsTests(TestCase):
@@ -38,13 +39,51 @@ class ApplicationsTests(TestCase):
             temperament_tags=[],
         )
 
-    def _mark_user_verified(self):
+    def _mark_user_application_ready(self, *, verified=False):
         profile, _ = AdopterProfile.objects.get_or_create(user=self.user)
-        profile.id_verification_status = AdopterProfile.VerificationStatus.VERIFIED
-        profile.save(update_fields=["id_verification_status"])
+        self.user.first_name = "Amy"
+        self.user.last_name = "Rivera"
+        self.user.email = "amy@example.com"
+        self.user.save(update_fields=["first_name", "last_name", "email"])
+        profile.phone_number = "206-555-0102"
+        profile.address_line_1 = "123 Main St"
+        profile.city = "Los Angeles"
+        profile.state_region = "CA"
+        profile.home_postal_code = "90012"
+        profile.housing_status = AdopterProfile.HousingStatus.OWN
+        profile.work_schedule = AdopterProfile.WorkSchedule.REMOTE
+        if verified:
+            profile.id_verification_status = AdopterProfile.VerificationStatus.VERIFIED
+        profile.save(
+            update_fields=[
+                "phone_number",
+                "address_line_1",
+                "city",
+                "state_region",
+                "home_postal_code",
+                "housing_status",
+                "work_schedule",
+                "id_verification_status",
+                "updated_at",
+            ]
+        )
+        AdopterVerificationAsset.objects.create(
+            profile=profile,
+            kind=AdopterVerificationAsset.Kind.RESIDENCE_PROOF,
+            file=SimpleUploadedFile("lease.pdf", b"lease", content_type="application/pdf"),
+            original_name="lease.pdf",
+            content_type="application/pdf",
+        )
+        AdopterVerificationAsset.objects.create(
+            profile=profile,
+            kind=AdopterVerificationAsset.Kind.HOME_PHOTO,
+            file=SimpleUploadedFile("living-room.jpg", b"jpg", content_type="image/jpeg"),
+            original_name="living-room.jpg",
+            content_type="image/jpeg",
+        )
 
     def test_create_application_is_enveloped_and_idempotent(self):
-        self._mark_user_verified()
+        self._mark_user_application_ready()
         client = APIClient()
         client.force_authenticate(user=self.user)
 
@@ -68,7 +107,7 @@ class ApplicationsTests(TestCase):
         self.assertEqual(app_id_1, app_id_2)
 
     def test_application_rejects_org_mismatch(self):
-        self._mark_user_verified()
+        self._mark_user_application_ready()
         client = APIClient()
         client.force_authenticate(user=self.user)
 
@@ -116,7 +155,7 @@ class ApplicationsTests(TestCase):
 
         self.assertEqual(resp.status_code, 404)
 
-    def test_application_rejects_user_without_verified_identity(self):
+    def test_application_rejects_user_without_application_ready_profile(self):
         client = APIClient()
         client.force_authenticate(user=self.user)
 
@@ -131,7 +170,7 @@ class ApplicationsTests(TestCase):
         self.assertIn("verification", payload["error"]["details"])
 
     def test_org_review_link_marks_application_under_review(self):
-        self._mark_user_verified()
+        self._mark_user_application_ready()
         client = APIClient()
         client.force_authenticate(user=self.user)
         create = client.post(

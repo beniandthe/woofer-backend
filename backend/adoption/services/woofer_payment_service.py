@@ -39,9 +39,9 @@ class WooferPaymentService:
     ) -> dict:
         plan = PaymentPlanService.full_verification_plan()
         if not plan["enabled"]:
-            raise ValidationError({"payment": ["Rescue-Ready Packet payments are not ready yet."]})
+            raise ValidationError({"payment": ["Woofer Verified payments are not ready yet."]})
         if profile.verification_payment_status == AdopterProfile.VerificationPaymentStatus.PAID:
-            raise ValidationError({"payment": ["The Rescue-Ready Packet is already unlocked on this account."]})
+            raise ValidationError({"payment": ["Woofer Verified is already unlocked on this account."]})
 
         payment = WooferPayment.objects.create(
             profile=profile,
@@ -65,7 +65,7 @@ class WooferPaymentService:
                     "currency": plan["currency"],
                     "unit_amount": plan["amount_cents"],
                     "product_data": {
-                        "name": "Woofer Rescue-Ready Packet",
+                        "name": "Woofer Verified",
                         "description": plan["description"],
                     },
                 }

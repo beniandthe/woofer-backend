@@ -4,6 +4,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from adoption.models import AdopterProfile, AdopterVerificationAsset
+from adoption.services.application_limit_service import ApplicationLimitService
 from adoption.services.user_profile_service import UserProfileService
 
 
@@ -197,7 +198,7 @@ class UserVerificationService:
             raise serializers.ValidationError(
                 {
                     "verification": (
-                        "Unlock the Rescue-Ready Packet before sending the stronger rescue handoff."
+                        "Unlock Woofer Verified before sending Stripe Identity for the stronger trust badge."
                     )
                 }
             )
@@ -205,7 +206,7 @@ class UserVerificationService:
             raise serializers.ValidationError(
                 {
                     "verification": (
-                        "Finish your personal details, add proof of residence, and upload at least one home photo before submitting your Rescue-Ready Packet."
+                        "Finish your contact details, add proof of residence, and upload at least one home photo before sending a stronger rescue packet."
                     )
                 }
             )
@@ -217,7 +218,8 @@ class UserVerificationService:
     @staticmethod
     def can_apply(user, profile: AdopterProfile | None = None) -> bool:
         profile = profile or UserProfileService.get_or_create_profile(user)
-        return profile.id_verification_status == AdopterProfile.VerificationStatus.VERIFIED
+        asset_summary = UserVerificationService.build_asset_summary(profile)
+        return UserVerificationService._full_ready(user, profile, asset_summary)
 
     @staticmethod
     def assert_can_apply(user) -> AdopterProfile:
@@ -226,7 +228,7 @@ class UserVerificationService:
             raise serializers.ValidationError(
                 {
                     "verification": (
-                        "Finish ID verification before sending applications through Woofer."
+                        "Finish your contact details, add proof of residence, and upload at least one home photo before sending applications through Woofer."
                     )
                 }
             )
@@ -236,10 +238,17 @@ class UserVerificationService:
     def build_profile_verification(user, profile: AdopterProfile | None = None) -> dict:
         profile = profile or UserProfileService.get_or_create_profile(user)
         asset_summary = UserVerificationService.build_asset_summary(profile)
+        application_ready = UserVerificationService._full_ready(user, profile, asset_summary)
+        application_quota = ApplicationLimitService.build_summary(user, profile)
         return {
-            "can_apply": UserVerificationService.can_apply(user, profile),
+            "can_apply": application_ready and application_quota["remaining"] > 0,
+            "application_ready": application_ready,
+            "application_quota": application_quota,
             "id_ready": UserVerificationService._identity_ready(user, profile, asset_summary),
-            "full_ready": UserVerificationService._full_ready(user, profile, asset_summary),
+            "full_ready": application_ready,
+            "woofer_verified": (
+                profile.id_verification_status == AdopterProfile.VerificationStatus.VERIFIED
+            ),
             "id_verification_status": profile.id_verification_status,
             "id_verification_provider": profile.id_verification_provider,
             "id_verification_verified_at": profile.id_verification_verified_at,
@@ -256,6 +265,9 @@ class UserVerificationService:
         asset_summary = verification["assets"]
         return {
             "can_apply": verification["can_apply"],
+            "application_ready": verification["full_ready"],
+            "application_quota": verification["application_quota"],
+            "woofer_verified": verification["woofer_verified"],
             "id_verification_status": verification["id_verification_status"],
             "id_verification_provider": verification["id_verification_provider"],
             "id_verification_verified_at": verification["id_verification_verified_at"],

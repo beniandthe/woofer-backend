@@ -102,23 +102,23 @@ ACCOUNT_FAQ_ITEMS = [
         "answer": "They help Woofer shape better matches and make your application easier for rescues to trust.",
     },
     {
-        "question": "Why is verification part of applying?",
-        "answer": "Verification keeps shelter outreach serious and helps every application arrive with real context.",
+        "question": "What unlocks applications?",
+        "answer": "Applications unlock once your contact details, proof of residence, and at least one home photo are on file. Woofer then paces new applications within your current limit.",
     },
     {
-        "question": "What does ID verification unlock?",
-        "answer": "It unlocks applications and adds a stronger identity signal to your rescue handoff.",
+        "question": "What does Woofer Verified add?",
+        "answer": "Woofer Verified uses Stripe Identity to confirm your government ID and selfie, adds a stronger trust badge, and raises your Woofer application limit.",
     },
     {
-        "question": "What does the Rescue-Ready Packet add?",
-        "answer": "It adds proof of residence and home photos so rescues can understand your setup faster. It is not a background check.",
+        "question": "Is Woofer Verified a background check?",
+        "answer": "No. Woofer Verified is an identity trust layer. Background checks are a future goal, not part of the current product.",
     },
 ]
 
 VERIFICATION_PACKAGE = {
-    "name": "Woofer Verified",
-    "price_note": "Verification-first application access",
-    "summary": "A quieter trust layer for serious, reviewable rescue outreach.",
+    "name": "Verification setup",
+    "price_note": "Free applications with an optional trust upgrade",
+    "summary": "A lighter application floor with an optional Woofer Verified badge.",
 }
 
 ENRICHMENT_REVIEW_ASSET_OPTIONS = [
@@ -353,26 +353,88 @@ def _verification_tone(status):
 
 
 def _can_apply(profile):
-    return str(profile.get("id_verification_status") or "").upper() == "VERIFIED"
+    return bool(profile.get("can_apply"))
+
+
+def _application_ready(profile):
+    return bool(profile.get("application_ready"))
+
+
+def _application_quota(profile):
+    quota = profile.get("application_quota", {}) or {}
+    return quota if isinstance(quota, dict) else {}
+
+
+def _application_quota_status(profile):
+    quota = _application_quota(profile)
+    if not quota or not _application_ready(profile):
+        return "Locked"
+
+    remaining = int(quota.get("remaining") or 0)
+    if remaining > 0:
+        return f"{remaining} left"
+    return "Limit reached"
+
+
+def _application_quota_line(profile):
+    quota = _application_quota(profile)
+    if not quota or not _application_ready(profile):
+        return ""
+
+    remaining = int(quota.get("remaining") or 0)
+    limit = int(quota.get("limit") or 0)
+    used = int(quota.get("used") or 0)
+    window_days = int(quota.get("window_days") or 30)
+    tier_code = str(quota.get("tier_code") or "").strip().lower()
+    next_reset_label = _format_status_timestamp(
+        quota.get("next_reset_at"),
+        prefix="Next slot opens",
+    )
+
+    if remaining > 0:
+        noun = "application" if remaining == 1 else "applications"
+        return f"{remaining} of {limit} {noun} left in your current {window_days}-day window."
+
+    line = f"You've used {used} of {limit} applications in your current {window_days}-day window."
+    if next_reset_label:
+        line = f"{line} {next_reset_label}."
+    if tier_code == "application_ready":
+        line = f"{line} Woofer Verified raises that limit."
+    return line
 
 
 def _payment_status_label(status):
-    return str(status or "NONE").upper().replace("_", " ").title()
+    normalized = str(status or "NONE").upper()
+    if normalized == "PAID":
+        return "Unlocked"
+    if normalized == "PENDING":
+        return "Payment Pending"
+    return "Locked"
 
 
-def _packet_summary_label(profile):
-    housing_status = str(profile.get("housing_verification_status") or "NOT_STARTED").upper()
+def _application_ready_label(profile):
+    return "Ready" if _application_ready(profile) else "Needed"
+
+
+def _woofer_verified_summary_label(profile):
     payment_status = str(profile.get("verification_payment_status") or "NONE").upper()
+    id_status = str(profile.get("id_verification_status") or "NOT_STARTED").upper()
 
-    if housing_status == "VERIFIED":
-        return "Complete"
-    if housing_status == "IN_REVIEW":
+    if id_status == "VERIFIED":
+        return "Verified"
+    if id_status == "IN_REVIEW":
         return "In Review"
     if payment_status == "PAID":
-        return "Unlocked"
+        return "Ready to verify"
     if payment_status == "PENDING":
         return "Payment Pending"
     return "Locked"
+
+
+def _woofer_verified_active(profile):
+    payment_status = str(profile.get("verification_payment_status") or "NONE").upper()
+    id_status = str(profile.get("id_verification_status") or "NOT_STARTED").upper()
+    return payment_status in {"PAID", "PENDING"} or id_status in {"IN_REVIEW", "VERIFIED"}
 
 
 def _format_status_timestamp(value, *, prefix):
@@ -391,40 +453,49 @@ def _format_status_timestamp(value, *, prefix):
 
 def _build_account_verification_overview(account, profile):
     can_apply = _can_apply(profile)
-    packet_label = _packet_summary_label(profile)
+    application_ready = _application_ready(profile)
+    verified_label = _woofer_verified_summary_label(profile)
     id_status = str(profile.get("id_verification_status") or "NOT_STARTED").upper()
+    quota_line = _application_quota_line(profile)
 
-    if can_apply and packet_label == "Complete":
-        headline = "Your account is rescue-ready"
-        copy = "ID verification is complete, applications are unlocked, and your Rescue-Ready Packet is fully on file."
-    elif can_apply and packet_label in {"Unlocked", "In Review"}:
+    if can_apply and id_status == "VERIFIED":
+        headline = "Applications are unlocked and you're Woofer Verified"
+        copy = "Your free application-ready profile is complete, and Stripe Identity has added Woofer's strongest trust badge to your account."
+    elif can_apply and verified_label in {"Ready to verify", "In Review", "Payment Pending"}:
         headline = "Applications are unlocked"
-        copy = "Your identity is verified, and your Rescue-Ready Packet is moving through the stronger handoff flow."
+        copy = "Your free application-ready profile is complete. Woofer Verified is unlocked when you want the extra trust layer."
     elif can_apply:
         headline = "Applications are unlocked"
-        copy = "Your identity is verified. Add the Rescue-Ready Packet if you want rescues to see more home context."
+        copy = "Your contact details, proof of residence, and home photo are on file. Add Woofer Verified if you want a stronger trust signal."
+    elif application_ready:
+        headline = "Your application-ready profile is complete"
+        copy = "Woofer is holding your next application until space opens in your current window. Woofer Verified raises that limit and adds a verified badge."
     elif id_status == "IN_REVIEW":
-        headline = "Identity verification is in review"
-        copy = "Woofer is waiting on Stripe Identity before applications can unlock."
+        headline = "Woofer Verified is in review"
+        copy = "Stripe Identity is still processing your verification. Your free application-ready steps stay separate from this paid trust upgrade."
     else:
-        headline = "Finish ID verification to apply"
-        copy = "Woofer only unlocks applications after Stripe Identity confirms your government ID and selfie."
+        headline = "Finish your application-ready profile"
+        copy = "Add your contact details, proof of residence, and at least one home photo to unlock applications."
 
     return {
         "headline": headline,
         "copy": copy,
-        "application_status": "Unlocked" if can_apply else "Locked",
-        "packet_status": packet_label,
-        "identity_complete": can_apply,
-        "packet_complete": packet_label == "Complete",
-        "packet_active": packet_label in {"Unlocked", "In Review", "Complete"},
-        "identity_meta": _format_status_timestamp(
-            profile.get("id_verification_verified_at"),
-            prefix="Verified on",
-        ),
-        "packet_meta": _format_status_timestamp(
-            profile.get("verification_payment_paid_at"),
-            prefix="Paid on",
+        "application_status": "Unlocked" if can_apply else ("Limit reached" if application_ready else "Locked"),
+        "application_complete": application_ready,
+        "verified_status": verified_label,
+        "verified_complete": id_status == "VERIFIED",
+        "verified_active": _woofer_verified_active(profile),
+        "application_meta": quota_line,
+        "verified_meta": (
+            _format_status_timestamp(
+                profile.get("id_verification_verified_at"),
+                prefix="Verified on",
+            )
+            if id_status == "VERIFIED"
+            else _format_status_timestamp(
+                profile.get("verification_payment_paid_at"),
+                prefix="Paid on",
+            )
         ),
     }
 
@@ -506,9 +577,16 @@ def _build_verification_setup(account, profile, payment_catalog=None):
         "package": VERIFICATION_PACKAGE,
         "full_verification_plan": full_verification_plan,
         "can_apply": _can_apply(profile),
+        "application_quota": _application_quota(profile),
+        "application_quota_line": _application_quota_line(profile),
+        "application_ready": full_ready,
+        "application_ready_label": "Ready" if full_ready else "Needed",
+        "application_status_label": "Unlocked" if _can_apply(profile) else ("Limit reached" if full_ready else "Locked"),
         "readiness_items": readiness_items,
         "identity_ready": identity_ready,
         "full_ready": full_ready,
+        "woofer_verified": id_status == "VERIFIED",
+        "woofer_verified_label": _woofer_verified_summary_label(profile),
         "id_status": id_status,
         "id_label": id_status.replace("_", " ").title(),
         "id_provider": id_provider,
@@ -529,29 +607,14 @@ def _build_verification_setup(account, profile, payment_catalog=None):
             if id_status == "VERIFIED"
             else "Continue with Stripe"
             if has_identity_session
-            else "Verify with Stripe"
+            else "Start Stripe Identity"
         ),
         "full_status": str(profile.get("housing_verification_status") or "NOT_STARTED").upper(),
         "full_label": str(profile.get("housing_verification_status") or "NOT_STARTED").upper().replace("_", " ").title(),
         "payment_status": payment_status,
         "payment_label": _payment_status_label(payment_status),
         "full_payment_unlocked": payment_status == "PAID",
-        "packet_summary_label": _packet_summary_label(profile),
         "assets": assets,
-        "status_steps": [
-            {
-                "label": "Start ID verification",
-                "complete": bool(has_identity_session or id_status == "VERIFIED"),
-            },
-            {
-                "label": "Identity verified",
-                "complete": id_status == "VERIFIED",
-            },
-            {
-                "label": "Rescue-ready packet ready",
-                "complete": str(profile.get("housing_verification_status") or "").upper() == "VERIFIED",
-            },
-        ],
     }
 
 
@@ -559,6 +622,7 @@ def _build_account_verifications(account, profile):
     profile_ready = _profile_readiness(account, profile)
     assets = profile.get("verification_assets", {}) or {}
     counts = assets.get("counts", {}) or {}
+    application_ready = _application_ready(profile)
     readiness_label = "Ready" if profile_ready else "Needs a few details"
     readiness_copy = (
         "Your basic profile is ready for verification."
@@ -567,34 +631,35 @@ def _build_account_verifications(account, profile):
     )
 
     items = []
-    for label, key, copy in [
-        (
-            "Identity verification",
-            "id_verification_status",
-            "Verify your government ID and selfie with Stripe to unlock applications.",
-        ),
-        (
-            "Rescue-Ready Packet",
-            "housing_verification_status",
-            "Add proof of residence and home photos for a stronger handoff.",
-        ),
-    ]:
-        status = str(profile.get(key) or "NOT_STARTED").upper()
-        items.append(
-            {
-                "label": label,
-                "status": status.replace("_", " ").title(),
-                "tone": _verification_tone(status),
-                "copy": copy,
-            }
-        )
-
+    items.append(
+        {
+            "label": "Application-ready profile",
+            "status": "Ready" if application_ready else readiness_label,
+            "tone": "action-required" if application_ready else "",
+            "copy": (
+                "Your contact details, proof of residence, and home photo are all on file."
+                if application_ready
+                else "Add your phone number, address, and a few household basics first."
+            ),
+        }
+    )
+    items.append(
+        {
+            "label": "Application quota",
+            "status": _application_quota_status(profile),
+            "tone": "action-required" if _can_apply(profile) else "",
+            "copy": (
+                _application_quota_line(profile)
+                or "Free applications open after your application-ready profile is complete."
+            ),
+        }
+    )
     items.append(
         {
             "label": "Proof of residence",
             "status": "On file" if counts.get("residence_proof") else "Needed",
             "tone": "action-required" if counts.get("residence_proof") else "",
-            "copy": "Adds more trust to your rescue packet.",
+            "copy": "A simple proof that your home details are real and current.",
         }
     )
     items.append(
@@ -602,34 +667,29 @@ def _build_account_verifications(account, profile):
             "label": "Home photos",
             "status": f"{counts.get('home_photos', 0)} uploaded" if counts.get("home_photos", 0) else "Needed",
             "tone": "action-required" if counts.get("home_photos", 0) else "",
-            "copy": "Shows rescues what your space looks like.",
+            "copy": "Shows rescues what your space looks like before they reach back out.",
         }
     )
     items.append(
         {
-            "label": "Rescue-Ready Packet payment",
-            "status": _payment_status_label(profile.get("verification_payment_status")),
-            "tone": "action-required"
-            if str(profile.get("verification_payment_status") or "").upper() == "PAID"
-            else "",
-            "copy": "A one-time unlock for the stronger rescue packet.",
-        }
-    )
-
-    items.append(
-        {
-            "label": "Profile readiness",
-            "status": readiness_label,
-            "tone": "action-required" if profile_ready else "",
-            "copy": readiness_copy,
+            "label": "Woofer Verified",
+            "status": _woofer_verified_summary_label(profile),
+            "tone": "action-required" if str(profile.get("id_verification_status") or "").upper() == "VERIFIED" else (
+                "waiting" if str(profile.get("id_verification_status") or "").upper() == "IN_REVIEW" else ""
+            ),
+            "copy": "A one-time Stripe Identity upgrade that raises your application limit and adds a verified badge.",
         }
     )
     items.append(
         {
-            "label": "Applications",
-            "status": "Unlocked" if _can_apply(profile) else "Locked",
-            "tone": "action-required" if _can_apply(profile) else "",
-            "copy": "ID verification unlocks apply. The Rescue-Ready Packet adds more context.",
+            "label": "Stripe Identity",
+            "status": str(profile.get("id_verification_status") or "NOT_STARTED").upper().replace("_", " ").title(),
+            "tone": _verification_tone(str(profile.get("id_verification_status") or "NOT_STARTED").upper()),
+            "copy": (
+                "Stripe checks a government ID and matching selfie after Woofer Verified is unlocked."
+                if str(profile.get("verification_payment_status") or "").upper() == "PAID"
+                else "Available after Woofer Verified is unlocked."
+            ),
         }
     )
     return items
@@ -982,19 +1042,20 @@ def account(request):
                 if error.status_code >= 500:
                     return _render_api_error(request, error)
 
+                error_profile = {**profile_data, **profile_payload}
                 return render(
                     request,
                     "account.html",
                     {
                         "account": account_payload,
-                        "profile": profile_payload,
+                        "profile": error_profile,
                         "msg": request.GET.get("msg"),
                         "error_message": _auth_form_error(error),
                         "housing_status_options": HOUSING_STATUS_OPTIONS,
                         "work_schedule_options": WORK_SCHEDULE_OPTIONS,
                         "feed_modes": FEED_MODES,
-                        "verification_items": _build_account_verifications(account_payload, profile_payload),
-                        "verification_overview": _build_account_verification_overview(account_payload, profile_payload),
+                        "verification_items": _build_account_verifications(account_payload, error_profile),
+                        "verification_overview": _build_account_verification_overview(account_payload, error_profile),
                         "faq_items": ACCOUNT_FAQ_ITEMS,
                     },
                     status=400,
@@ -1410,6 +1471,9 @@ def apply_pet(request, pet_id):
         profile_result = api_get("/api/v1/profile", request=request)
         profile = (profile_result or {}).get("data") or {}
         can_apply = bool(profile.get("can_apply"))
+        application_ready = _application_ready(profile)
+        application_quota = _application_quota(profile)
+        application_quota_line = _application_quota_line(profile)
 
         if request.method == "POST":
             if not can_apply:
@@ -1423,6 +1487,9 @@ def apply_pet(request, pet_id):
                         "draft_message": "",
                         "message_error": None,
                         "can_apply": False,
+                        "application_ready": application_ready,
+                        "application_quota": application_quota,
+                        "application_quota_line": application_quota_line,
                     },
                     status=403,
                 )
@@ -1438,15 +1505,41 @@ def apply_pet(request, pet_id):
                         "draft_message": applicant_message,
                         "message_error": "Keep your note under 1000 characters so rescues get something concise and useful.",
                         "can_apply": can_apply,
+                        "application_ready": application_ready,
+                        "application_quota": application_quota,
+                        "application_quota_line": application_quota_line,
                     },
                     status=400,
                 )
 
-            result = api_post(
-                f"/api/v1/pets/{pet_id}/apply",
-                {"message": applicant_message, "payload": {}},
-                request=request,
-            )
+            try:
+                result = api_post(
+                    f"/api/v1/pets/{pet_id}/apply",
+                    {"message": applicant_message, "payload": {}},
+                    request=request,
+                )
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
+
+                pet_result = api_get(f"/api/v1/pets/{pet_id}", request=request)
+                pet = (pet_result or {}).get("data") or None
+                refreshed_profile_result = api_get("/api/v1/profile", request=request)
+                refreshed_profile = (refreshed_profile_result or {}).get("data") or {}
+                return render(
+                    request,
+                    "apply_pet.html",
+                    {
+                        "pet": pet,
+                        "draft_message": applicant_message,
+                        "message_error": _auth_form_error(error),
+                        "can_apply": bool(refreshed_profile.get("can_apply")),
+                        "application_ready": _application_ready(refreshed_profile),
+                        "application_quota": _application_quota(refreshed_profile),
+                        "application_quota_line": _application_quota_line(refreshed_profile),
+                    },
+                    status=error.status_code or 400,
+                )
             data = result.get("data", {})
             suggestions = _continue_browsing_matches(request=request, exclude_pet_id=data.get("pet_id"), limit=3)
 
@@ -1482,6 +1575,9 @@ def apply_pet(request, pet_id):
                 "draft_message": "",
                 "message_error": None,
                 "can_apply": can_apply,
+                "application_ready": application_ready,
+                "application_quota": application_quota,
+                "application_quota_line": application_quota_line,
             },
         )
     except WooferAPIError as e:

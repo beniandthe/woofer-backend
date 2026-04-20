@@ -142,6 +142,14 @@ class StripeIdentityService:
                     ]
                 }
             )
+        if profile.verification_payment_status != AdopterProfile.VerificationPaymentStatus.PAID:
+            raise ValidationError(
+                {
+                    "verification": [
+                        "Unlock Woofer Verified before starting Stripe Identity."
+                    ]
+                }
+            )
         return profile
 
     @staticmethod

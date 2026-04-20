@@ -51,6 +51,17 @@ def _build_profile(*, zip_code="98101", open_to_foster=False):
                     "home_photos": 0,
                 },
             },
+            "application_ready": False,
+            "application_quota": {
+                "tier_code": "application_ready",
+                "tier_label": "Application-ready",
+                "limit": 3,
+                "used": 0,
+                "remaining": 3,
+                "window_days": 30,
+                "is_verified_tier": False,
+                "next_reset_at": None,
+            },
             "can_apply": False,
             "home_postal_code": zip_code,
             "preferences": {
@@ -92,8 +103,8 @@ def _build_payment_catalog():
             "stripe_enabled": True,
             "full_verification": {
                 "code": "full_verification",
-                "name": "Rescue-Ready Packet",
-                "description": "Add proof of residence and home photos for a stronger rescue handoff. This is not a background check.",
+                "name": "Woofer Verified",
+                "description": "Unlock Stripe Identity, raise your Woofer application limit, add a Woofer Verified badge, and send stronger trust signals to rescues. This is not a background check.",
                 "amount_cents": 1200,
                 "currency": "usd",
                 "stripe_price_id": "price_woofer_verification",
@@ -303,9 +314,9 @@ class LandingAndAuthViewTests(TestCase):
         self.assertContains(response, "Default home feed")
         self.assertContains(response, "account_tabs.js")
         self.assertContains(response, "Open verification setup")
-        self.assertContains(response, "Finish ID verification to apply")
-        self.assertContains(response, "ID verification")
-        self.assertContains(response, "Rescue-Ready Packet")
+        self.assertContains(response, "Finish your application-ready profile")
+        self.assertContains(response, "Application ready")
+        self.assertContains(response, "Woofer Verified")
         self.assertNotContains(response, "Home details")
         self.assertNotContains(response, "Play the Woofer intro on public entry")
         mock_api_get.assert_has_calls(
@@ -328,6 +339,18 @@ class LandingAndAuthViewTests(TestCase):
         complete_profile = _build_profile()
         complete_profile["data"].update(
             {
+                "application_ready": True,
+                "can_apply": True,
+                "application_quota": {
+                    "tier_code": "woofer_verified",
+                    "tier_label": "Woofer Verified",
+                    "limit": 10,
+                    "used": 2,
+                    "remaining": 8,
+                    "window_days": 30,
+                    "is_verified_tier": True,
+                    "next_reset_at": "2026-05-18T11:00:00Z",
+                },
                 "id_verification_status": "VERIFIED",
                 "id_verification_verified_at": "2026-04-18T10:00:00Z",
                 "verification_payment_status": "PAID",
@@ -365,12 +388,12 @@ class LandingAndAuthViewTests(TestCase):
         response = self.client.get("/account/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Your account is rescue-ready")
-        self.assertContains(response, "ID verification is complete, applications are unlocked, and your Rescue-Ready Packet is fully on file.")
-        self.assertContains(response, "Complete")
+        self.assertContains(response, "Applications are unlocked and you&#x27;re Woofer Verified")
+        self.assertContains(response, "Your free application-ready profile is complete, and Stripe Identity has added Woofer&#x27;s strongest trust badge to your account.")
         self.assertContains(response, "Unlocked")
+        self.assertContains(response, "Verified")
         self.assertContains(response, "Verified on Apr 18, 2026")
-        self.assertContains(response, "Paid on Apr 18, 2026")
+        self.assertContains(response, "8 of 10 applications left in your current 30-day window.")
 
     @patch("app.views.api_get")
     def test_account_verification_page_renders_readiness(self, mock_api_get):
@@ -417,10 +440,12 @@ class LandingAndAuthViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Build a trusted application profile")
         self.assertContains(response, "Woofer's mission to ensure that pets find their forever home")
+        self.assertContains(response, "Verification setup")
+        self.assertContains(response, "Application-ready profile")
+        self.assertContains(response, "Free applications unlock once your contact details, proof of residence, and at least one home photo are on file.")
         self.assertContains(response, "Woofer Verified")
-        self.assertContains(response, "Verify your government ID and selfie through Stripe Identity.")
-        self.assertContains(response, "Verify with Stripe")
-        self.assertContains(response, "Rescue-Ready Packet")
+        self.assertContains(response, "A one-time upgrade that unlocks Stripe Identity, raises your application limit, adds a verified badge, and gives rescues a stronger trust signal.")
+        self.assertContains(response, "Unlock Stripe Identity, raise your Woofer application limit, add a Woofer Verified badge, and send stronger trust signals to rescues.")
         self.assertContains(response, "This is not a background check.")
         self.assertContains(response, "Upload proof of residence")
         self.assertContains(response, "Utility bill in your name")
@@ -428,7 +453,7 @@ class LandingAndAuthViewTests(TestCase):
         self.assertContains(response, "Street address, city, state, and ZIP")
         self.assertContains(response, "Locked")
         self.assertContains(response, "USD $12.00 one time")
-        self.assertContains(response, "Continue to payment")
+        self.assertContains(response, "Unlock Woofer Verified")
         self.assertNotContains(response, "Upload ID")
         self.assertNotContains(response, "This is the minimum step for sending an application.")
         self.assertNotContains(response, "ID verification complete")
@@ -447,6 +472,18 @@ class LandingAndAuthViewTests(TestCase):
         complete_profile = _build_profile()
         complete_profile["data"].update(
             {
+                "application_ready": True,
+                "can_apply": True,
+                "application_quota": {
+                    "tier_code": "woofer_verified",
+                    "tier_label": "Woofer Verified",
+                    "limit": 10,
+                    "used": 2,
+                    "remaining": 8,
+                    "window_days": 30,
+                    "is_verified_tier": True,
+                    "next_reset_at": "2026-05-18T11:00:00Z",
+                },
                 "phone_number": "206-555-0102",
                 "address_line_1": "123 Main St",
                 "city": "Seattle",
@@ -491,15 +528,15 @@ class LandingAndAuthViewTests(TestCase):
         response = self.client.get("/account/verification/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "ID verification complete")
-        self.assertContains(response, "Applications are unlocked on this account.")
+        self.assertContains(response, "Applications unlocked")
         self.assertContains(response, "Payment confirmed")
-        self.assertContains(response, "Your Rescue-Ready Packet is unlocked on this account.")
-        self.assertContains(response, "Rescue-Ready Packet submitted")
+        self.assertContains(response, "Woofer Verified is unlocked on this account.")
+        self.assertContains(response, "Woofer Verified is active")
         self.assertContains(response, "Unlocked")
-        self.assertContains(response, "In Review")
+        self.assertContains(response, "Verified")
         self.assertContains(response, "Verified on Apr 18, 2026")
         self.assertContains(response, "Paid on Apr 18, 2026")
+        self.assertContains(response, "8 of 10 applications left in your current 30-day window.")
 
     @patch("app.views.api_post")
     @patch("app.views.api_get")
@@ -1565,8 +1602,53 @@ class ApplicationJourneyViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         mock_api_post.assert_not_called()
-        self.assertContains(response, "Unlock applications for Mabel")
-        self.assertContains(response, "Finish verification")
+        self.assertContains(response, "Finish your application-ready profile for Mabel")
+        self.assertContains(response, "Finish application-ready profile")
+
+    @patch("app.views.api_get")
+    @patch("app.views.api_post")
+    def test_apply_pet_shows_quota_gate_when_application_window_is_full(self, mock_api_post, mock_api_get):
+        pet_id = uuid.uuid4()
+        profile = _build_profile()
+        profile["data"].update(
+            {
+                "application_ready": True,
+                "can_apply": False,
+                "application_quota": {
+                    "tier_code": "application_ready",
+                    "tier_label": "Application-ready",
+                    "limit": 3,
+                    "used": 3,
+                    "remaining": 0,
+                    "window_days": 30,
+                    "is_verified_tier": False,
+                    "next_reset_at": "2026-05-18T11:00:00Z",
+                },
+            }
+        )
+        mock_api_get.side_effect = [
+            profile,
+            {
+                "ok": True,
+                "data": {
+                    "pet_id": str(pet_id),
+                    "name": "Mabel",
+                    "organization": {"name": "Paws Rescue", "location": "Seattle, WA"},
+                    "adoption": {"fee": "$225", "requirements": [], "apply_url": "", "adoption_url": ""},
+                },
+            },
+        ]
+
+        response = self.client.get(f"/pets/{pet_id}/apply/")
+
+        self.assertEqual(response.status_code, 200)
+        mock_api_post.assert_not_called()
+        self.assertContains(response, "You're ready for Mabel once a slot opens")
+        self.assertContains(response, "Current application window full")
+        self.assertContains(response, "3 of 3 applications")
+        self.assertContains(response, "current 30-day window")
+        self.assertContains(response, "Woofer Verified raises that limit.")
+        self.assertContains(response, "Open Woofer Verified")
 
     @patch("app.views.api_get")
     def test_applications_renders_dashboard_and_actions(self, mock_api_get):

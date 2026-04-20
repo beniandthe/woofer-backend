@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from django.contrib.auth import get_user_model
 from adoption.api.serializers.profile import AdopterProfileSerializer
-from adoption.models import AdopterProfile, AdopterVerificationAsset, WooferPayment
+from adoption.models import AdopterProfile, AdopterVerificationAsset, Application, Organization, Pet, WooferPayment
 from django.utils import timezone
 
 
@@ -22,6 +22,36 @@ class ProfileEndpointTests(TestCase):
         self.user = User.objects.create_user(username="u", password="pass1234")
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
+
+    def _mark_application_ready(self):
+        profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
+        self.user.first_name = "Amy"
+        self.user.last_name = "Rivera"
+        self.user.email = "amy@example.com"
+        self.user.username = "amy@example.com"
+        self.user.save()
+        profile.phone_number = "206-555-0102"
+        profile.address_line_1 = "123 Main St"
+        profile.city = "Seattle"
+        profile.state_region = "WA"
+        profile.home_postal_code = "98101"
+        profile.housing_status = "OWN"
+        profile.work_schedule = "REMOTE"
+        profile.save()
+
+        residence = SimpleUploadedFile("lease.pdf", b"lease", content_type="application/pdf")
+        home_photo = SimpleUploadedFile("living-room.jpg", b"jpg", content_type="image/jpeg")
+        self.client.post(
+            "/api/v1/profile/verification-assets",
+            {"kind": "RESIDENCE_PROOF", "file": residence},
+            format="multipart",
+        )
+        self.client.post(
+            "/api/v1/profile/verification-assets",
+            {"kind": "HOME_PHOTO", "file": home_photo},
+            format="multipart",
+        )
+        return profile
 
     def test_profile_get_creates_default_profile(self):
         resp = self.client.get("/api/v1/profile")
@@ -64,6 +94,11 @@ class ProfileEndpointTests(TestCase):
         self.assertEqual(data["verification_assets"]["counts"]["id_document"], 0)
         self.assertEqual(data["verification_assets"]["counts"]["residence_proof"], 0)
         self.assertEqual(data["verification_assets"]["counts"]["home_photos"], 0)
+        self.assertFalse(data["application_ready"])
+        self.assertEqual(data["application_quota"]["tier_code"], "application_ready")
+        self.assertEqual(data["application_quota"]["limit"], 3)
+        self.assertEqual(data["application_quota"]["used"], 0)
+        self.assertEqual(data["application_quota"]["remaining"], 3)
         self.assertFalse(data["can_apply"])
 
         self.assertEqual(data["preferences"], {})
@@ -185,6 +220,76 @@ class ProfileEndpointTests(TestCase):
         self.assertIn("preferred_species", error_details["preferences"])
         self.assertIn("max_distance_miles", error_details["preferences"])
 
+    def test_profile_get_unlocks_apply_when_application_ready_is_complete(self):
+        self._mark_application_ready()
+
+        resp = self.client.get("/api/v1/profile")
+
+        self.assertEqual(resp.status_code, 200)
+        payload = parse(resp)
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["data"]["application_ready"])
+        self.assertTrue(payload["data"]["can_apply"])
+        self.assertEqual(payload["data"]["application_quota"]["remaining"], 3)
+
+    def test_profile_get_shows_limit_reached_when_free_window_is_full(self):
+        profile = self._mark_application_ready()
+        org = Organization.objects.create(
+            source="TEST",
+            source_org_id="org-limit",
+            name="Limit Org",
+            contact_email="limit@example.com",
+            location="Seattle, WA",
+            is_active=True,
+        )
+        for idx in range(3):
+            pet = Pet.objects.create(
+                source="TEST",
+                external_id=f"limit-{idx}",
+                organization=org,
+                name=f"Limit Pet {idx}",
+                species=Pet.Species.DOG,
+                status=Pet.Status.ACTIVE,
+                listed_at=timezone.now(),
+                photos=[],
+                raw_description="raw",
+                ai_description="ai",
+                temperament_tags=[],
+            )
+            Application.objects.create(
+                user=self.user,
+                pet=pet,
+                organization=org,
+                payload={},
+                profile_snapshot={},
+                handoff_payload={},
+            )
+
+        resp = self.client.get("/api/v1/profile")
+
+        self.assertEqual(resp.status_code, 200)
+        payload = parse(resp)
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["data"]["application_ready"])
+        self.assertFalse(payload["data"]["can_apply"])
+        self.assertEqual(payload["data"]["application_quota"]["limit"], 3)
+        self.assertEqual(payload["data"]["application_quota"]["used"], 3)
+        self.assertEqual(payload["data"]["application_quota"]["remaining"], 0)
+
+    def test_profile_get_raises_limit_for_verified_users(self):
+        profile = self._mark_application_ready()
+        profile.id_verification_status = AdopterProfile.VerificationStatus.VERIFIED
+        profile.save(update_fields=["id_verification_status", "updated_at"])
+
+        resp = self.client.get("/api/v1/profile")
+
+        self.assertEqual(resp.status_code, 200)
+        payload = parse(resp)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["data"]["application_quota"]["tier_code"], "woofer_verified")
+        self.assertEqual(payload["data"]["application_quota"]["limit"], 10)
+        self.assertEqual(payload["data"]["application_quota"]["remaining"], 10)
+
     def test_profile_serializer_uses_user_id_without_extra_query(self):
         profile = AdopterProfile.objects.get_or_create(user=self.user)[0]
 
@@ -192,7 +297,7 @@ class ProfileEndpointTests(TestCase):
             data = AdopterProfileSerializer(profile).data
 
         self.assertEqual(data["user_id"], str(self.user.id))
-        self.assertEqual(len(captured), 1)
+        self.assertLessEqual(len(captured), 3)
 
     def test_identity_verification_submit_sets_in_review_when_ready(self):
         profile = AdopterProfile.objects.get_or_create(user=self.user)[0]

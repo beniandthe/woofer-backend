@@ -5,13 +5,15 @@
 {% block content %}
     {% if pet %}
     <section class="page-hero">
-        <p class="eyebrow">{% if can_apply %}Say hello{% else %}Verification required{% endif %}</p>
-        <h1 class="page-title">{% if can_apply %}Reach out about {{ pet.name }}{% else %}Unlock applications for {{ pet.name }}{% endif %}</h1>
+        <p class="eyebrow">{% if can_apply %}Say hello{% elif application_ready %}Current application window full{% else %}Application-ready profile required{% endif %}</p>
+        <h1 class="page-title">{% if can_apply %}Reach out about {{ pet.name }}{% elif application_ready %}You're ready for {{ pet.name }} once a slot opens{% else %}Finish your application-ready profile for {{ pet.name }}{% endif %}</h1>
         <p class="page-subtitle">
             {% if can_apply %}
             Woofer can send a short note to the rescue and keep the next steps easy to follow here. Before you send it, here's what we know so far.
+            {% elif application_ready %}
+            Your home packet is already complete. Woofer is pacing new applications in your current window so rescues do not get flooded all at once.
             {% else %}
-            Woofer only opens applications after identity verification, so shelters get serious, reviewable handoffs instead of surprise inbox floods.
+            Woofer only opens applications after your contact details, proof of residence, and at least one home photo are on file, so shelters get serious, reviewable handoffs instead of surprise inbox floods.
             {% endif %}
         </p>
     </section>
@@ -22,9 +24,12 @@
                 {% if can_apply %}
                 <h2 class="section-title">Add a note for the rescue</h2>
                 <p class="section-copy">A short note helps the rescue understand why this pet feels like a good fit for your home, timing, or experience.</p>
+                {% elif application_ready %}
+                <h2 class="section-title">What happens next</h2>
+                <p class="section-copy">You have everything needed for a free Woofer application. The only thing paused right now is your current application window.</p>
                 {% else %}
                 <h2 class="section-title">What needs to happen first</h2>
-                <p class="section-copy">Finish ID verification in your account, then come right back here. The Rescue-Ready Packet is optional, but it gives rescues a stronger picture of your home.</p>
+                <p class="section-copy">Finish your application-ready profile in account, then come right back here. Woofer Verified is optional, but it adds a stronger trust badge to the same handoff.</p>
                 {% endif %}
             </div>
 
@@ -45,13 +50,19 @@
             </form>
             {% else %}
             <ul class="detail-bullets">
-                <li>Verify your government ID and selfie with Stripe</li>
-                <li>Wait for Woofer to confirm your identity</li>
+                {% if application_ready %}
+                <li>{% if application_quota_line %}{{ application_quota_line }}{% else %}Your current Woofer application window is full for now.{% endif %}</li>
+                <li>Woofer Verified raises your application limit and adds a verified badge to your rescue handoff</li>
+                <li>Your likes stay in place, so you can come right back when a slot opens</li>
+                {% else %}
+                <li>Add your contact details and current address</li>
+                <li>Upload proof of residence and at least one home photo</li>
                 <li>Come back once Woofer unlocks applications on your account</li>
+                {% endif %}
             </ul>
 
             <div class="actions">
-                <a class="button" href="/account/verification/">Finish verification</a>
+                <a class="button" href="/account/verification/">{% if application_ready %}Open Woofer Verified{% else %}Finish application-ready profile{% endif %}</a>
                 <a class="button secondary" href="/pets/{{ pet.pet_id }}/">Review pet again</a>
             </div>
             {% endif %}

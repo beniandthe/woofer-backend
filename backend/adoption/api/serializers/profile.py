@@ -1,12 +1,15 @@
 from rest_framework import serializers
 from adoption.models import AdopterProfile, WooferPayment
 from adoption.profile_preferences import normalize_profile_preferences
+from adoption.services.application_limit_service import ApplicationLimitService
 from adoption.services.user_verification_service import UserVerificationService
 
 class AdopterProfileSerializer(serializers.ModelSerializer):
     user_id = serializers.CharField(read_only=True)
     last_home_visit_at = serializers.DateTimeField(read_only=True)
     verification_assets = serializers.SerializerMethodField()
+    application_ready = serializers.SerializerMethodField()
+    application_quota = serializers.SerializerMethodField()
     can_apply = serializers.SerializerMethodField()
     verification_payment_paid_at = serializers.SerializerMethodField()
 
@@ -45,6 +48,8 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
             "verification_payment_paid_at",
             "verification_beta_requested_at",
             "verification_assets",
+            "application_ready",
+            "application_quota",
             "can_apply",
             "preferences",
             "home_postal_code",
@@ -84,10 +89,39 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
         return normalize_profile_preferences(value)
 
     def get_verification_assets(self, obj):
-        return UserVerificationService.build_asset_summary(obj)
+        summary = getattr(obj, "_woofer_verification_assets", None)
+        if summary is None:
+            summary = UserVerificationService.build_asset_summary(obj)
+            obj._woofer_verification_assets = summary
+        return summary
 
     def get_can_apply(self, obj):
-        return obj.id_verification_status == AdopterProfile.VerificationStatus.VERIFIED
+        summary = getattr(obj, "_woofer_verification_assets", None)
+        if summary is None:
+            summary = UserVerificationService.build_asset_summary(obj)
+            obj._woofer_verification_assets = summary
+        application_ready = UserVerificationService._full_ready(obj.user, obj, summary)
+        if not application_ready:
+            return False
+        quota = getattr(obj, "_woofer_application_quota", None)
+        if quota is None:
+            quota = ApplicationLimitService.build_summary(obj.user, obj)
+            obj._woofer_application_quota = quota
+        return quota["remaining"] > 0
+
+    def get_application_ready(self, obj):
+        summary = getattr(obj, "_woofer_verification_assets", None)
+        if summary is None:
+            summary = UserVerificationService.build_asset_summary(obj)
+            obj._woofer_verification_assets = summary
+        return UserVerificationService._full_ready(obj.user, obj, summary)
+
+    def get_application_quota(self, obj):
+        quota = getattr(obj, "_woofer_application_quota", None)
+        if quota is None:
+            quota = ApplicationLimitService.build_summary(obj.user, obj)
+            obj._woofer_application_quota = quota
+        return quota
 
     def get_verification_payment_paid_at(self, obj):
         if obj.verification_payment_status != AdopterProfile.VerificationPaymentStatus.PAID:

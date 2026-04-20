@@ -75,7 +75,7 @@ class HandoffPayloadBuilder:
                 },
                 "verification": verification,
                 "payment_snapshot": {
-                    "verification_payment_status": profile.verification_payment_status,
+                    "woofer_verified_payment_status": profile.verification_payment_status,
                 },
             },
             "application": {

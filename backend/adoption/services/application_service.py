@@ -2,6 +2,7 @@ from django.db import transaction, IntegrityError
 from rest_framework.exceptions import ValidationError, NotFound
 
 from adoption.models import Application, Pet
+from adoption.services.application_limit_service import ApplicationLimitService
 from adoption.services.notification_service import NotificationService
 from adoption.services.handoff_payload_builder import HandoffPayloadBuilder
 from adoption.services.user_verification_service import UserVerificationService
@@ -26,8 +27,11 @@ class ApplicationService:
             if str(pet.organization.organization_id) != str(organization_id):
                 raise ValidationError({"organization_id": ["does not match pet.organization"]})
 
-        # Applying is gated behind identity verification so rescues only get serious handoffs.
+        # Applying is gated behind a complete profile + home packet so rescues only get serious handoffs.
         profile = UserVerificationService.assert_can_apply(user)
+        existing_application = Application.objects.filter(user=user, pet=pet).first()
+        if existing_application is None:
+            ApplicationLimitService.assert_can_submit_new_application(user, profile)
         profile_snapshot = {
             "home_type": profile.home_type,
             "has_kids": profile.has_kids,
