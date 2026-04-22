@@ -6,6 +6,10 @@ urlpatterns = [
     path("health/", views.health, name="health"),
     path("login/", views.login_view, name="login"),
     path("signup/", views.signup_view, name="signup"),
+    path("org/", views.org_access, name="org_access"),
+    path("org/login/", views.org_login_view, name="org_login"),
+    path("org/signup/", views.org_signup_view, name="org_signup"),
+    path("org/app/", views.org_dashboard, name="org_dashboard"),
     path("account/setup/", views.account_setup, name="account_setup"),
     path("account/", views.account, name="account"),
     path("account/verification/", views.account_verification, name="account_verification"),
@@ -18,6 +22,17 @@ urlpatterns = [
     path("pets/<uuid:pet_id>/apply/", views.apply_pet, name="pet_apply"),
     path("profile/", views.profile, name="profile"),
     path("applications/", views.applications, name="applications"),
+    path("applications/<uuid:application_id>/", views.application_detail, name="application_detail"),
+    path(
+        "applications/respond/<uuid:application_id>/<str:token>/",
+        views.organization_application_portal,
+        name="organization_application_portal",
+    ),
+    path(
+        "applications/respond/<uuid:application_id>/<str:token>/payouts/connect/",
+        views.organization_connect_redirect,
+        name="organization_connect_redirect",
+    ),
     path("review/listings/", views.listing_review, name="listing_review"),
     path("review/enrichment/", views.enrichment_review, name="enrichment_review"),
     path(

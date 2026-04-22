@@ -5,7 +5,9 @@
 {% block content %}
 <section class="auth-shell auth-shell--centered">
     <div class="auth-shell__intro">
+        <p class="eyebrow auth-shell__eyebrow">Adopter app</p>
         <h1 class="page-title auth-shell__title">Sign in to Woofer</h1>
+        <p class="page-subtitle auth-shell__subtitle">Pick your search back up, review applications, and keep your Woofer journey moving.</p>
     </div>
 
     <form method="post" class="auth-form" data-allow-app-intro="1">
@@ -31,6 +33,10 @@
         </div>
     </form>
 
-    <p class="auth-shell__linkline"><a href="/signup/">Create account</a></p>
+    <p class="auth-shell__linkline"><a href="/signup/">Create adopter account</a></p>
+    <div class="auth-shell__split">
+        <p class="auth-shell__meta">Rescue or shelter team?</p>
+        <p class="auth-shell__orglink"><a href="/org/">Organization access</a></p>
+    </div>
 </section>
 {% endblock %}

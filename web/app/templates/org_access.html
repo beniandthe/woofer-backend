@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Organization access{% endblock %}
+
+{% block content %}
+<section class="auth-shell auth-shell--wide auth-shell--centered">
+    <div class="auth-shell__intro">
+        <p class="eyebrow auth-shell__eyebrow">Organization app</p>
+        <h1 class="page-title auth-shell__title">Woofer for rescues and shelters</h1>
+        <p class="page-subtitle auth-shell__subtitle">
+            A dedicated workspace for rescue operations, applicant communication, payout setup, and listing management, separate from the adopter app.
+        </p>
+    </div>
+
+    <div class="stack">
+        {% if error_message %}
+        <div class="notice notice--error">
+            <strong>{{ error_message }}</strong>
+        </div>
+        {% endif %}
+
+        <div class="notice notice--waiting">
+            <strong>Already reviewing an application in Woofer?</strong> Keep using the rescue link from that application thread while the full org workspace rolls out.
+        </div>
+
+        <div class="stack stack--compact auth-shell__orgpoints">
+            <p class="landing-note">What lives here: org signup, org verification, applicant messaging, payout setup, and the rescue inbox.</p>
+            <p class="landing-note">What stays separate: adopter sign in, profile setup, likes, and community features.</p>
+            <p class="landing-note">For beta onboarding help, reach us at <a href="mailto:{{ org_waitlist_email }}">{{ org_waitlist_email }}</a>.</p>
+        </div>
+
+        <div class="auth-form__actions">
+            <a class="button" href="/org/signup/">Create organization account</a>
+            <a class="button secondary" href="/org/login/">Organization sign in</a>
+        </div>
+
+        <div class="auth-form__actions">
+            <a class="button secondary" href="/">Back to adopter entry</a>
+        </div>
+    </div>
+</section>
+{% endblock %}

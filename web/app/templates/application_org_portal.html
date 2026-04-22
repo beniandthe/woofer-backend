@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Organization Application Hub{% endblock %}
+
+{% block content %}
+    <section class="page-hero page-hero--center page-hero--narrow">
+        <h1 class="page-title">Woofer organization hub</h1>
+        <p class="page-subtitle">
+            Review this application, update the adopter inside Woofer, and keep next steps attached to the same thread.
+        </p>
+    </section>
+
+    {% if msg == "message_sent" %}
+    <section class="panel status-note status-note--success">
+        <p><strong>Your update was posted in Woofer.</strong></p>
+    </section>
+    {% elif msg == "review_saved" %}
+    <section class="panel status-note status-note--success">
+        <p><strong>The application status was updated.</strong></p>
+    </section>
+    {% elif msg == "payment_requested" %}
+    <section class="panel status-note status-note--success">
+        <p><strong>The payment request is live in Woofer.</strong></p>
+    </section>
+    {% elif msg == "connect_updated" %}
+    <section class="panel status-note status-note--success">
+        <p><strong>Stripe payout setup was refreshed in Woofer.</strong></p>
+        <p class="muted">If the rescue is ready, adoption payments can now stay inside this thread.</p>
+    </section>
+    {% endif %}
+
+    {% if error_message %}
+    <section class="panel status-note status-note--error">
+        <p><strong>{{ error_message }}</strong></p>
+    </section>
+    {% endif %}
+
+    <section class="panel panel--section panel--section-spacious">
+        <div class="application-layout">
+            <div class="stack application-layout__main">
+                <div class="tone-pill waiting">{{ application.organization_review.label|default:"New" }}</div>
+                <div>
+                    <h2 class="section-title">{{ application.pet_name }}</h2>
+                    <p class="section-copy">
+                        Applicant: {{ application.handoff.adopter.first_name }} {{ application.handoff.adopter.last_name }}
+                        {% if application.handoff.adopter.email %} · {{ application.handoff.adopter.email }}{% endif %}
+                    </p>
+                </div>
+                {% if application.applicant_message %}
+                <p class="feed-card__summary">{{ application.applicant_message }}</p>
+                {% endif %}
+            </div>
+
+            <aside class="stack application-layout__aside">
+                <p class="detail-paragraph"><strong>Application sent:</strong> {{ application.created_at|slice:":10" }}</p>
+                <p class="detail-paragraph"><strong>Woofer handoff:</strong> {{ application.email_status }}</p>
+                {% if application.handoff.adopter.verification %}
+                <p class="detail-paragraph"><strong>Application-ready:</strong> {% if application.handoff.adopter.verification.application_ready %}Yes{% else %}No{% endif %}</p>
+                <p class="detail-paragraph"><strong>Woofer Verified:</strong> {% if application.handoff.adopter.verification.woofer_verified %}Yes{% else %}No{% endif %}</p>
+                {% endif %}
+            </aside>
+        </div>
+    </section>
+
+    <section class="application-hub-grid">
+        <section class="panel panel--section stack">
+            <div class="section-heading">
+                <h2 class="section-title">Conversation</h2>
+                <p class="section-copy">Every rescue note posted here stays visible to the adopter in Woofer.</p>
+            </div>
+
+            {% if application.messages %}
+            <ol class="thread-list list-reset">
+                {% for message in application.messages %}
+                <li class="thread-message thread-message--{{ message.sender_type|lower }}">
+                    <div class="thread-message__meta">
+                        <strong>{{ message.sender_label|default:message.sender_type|title }}</strong>
+                        <span class="muted">{{ message.created_at|slice:":16"|cut:"T" }}</span>
+                    </div>
+                    <p class="thread-message__body">{{ message.body }}</p>
+                </li>
+                {% endfor %}
+            </ol>
+            {% endif %}
+
+            <form method="post" class="stack">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="message" />
+                <label class="field-label" for="org-message">Message the adopter in Woofer</label>
+                <textarea id="org-message" name="body" rows="4" placeholder="Share the next step, ask a question, or confirm what you need next.">{{ draft_message }}</textarea>
+                <div class="actions">
+                    <button class="button" type="submit">Post update</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel panel--section stack">
+            <div class="section-heading">
+                <h2 class="section-title">Review + payment</h2>
+                <p class="section-copy">Move the application forward without leaving Woofer.</p>
+            </div>
+
+            <div class="payment-request-card">
+                <div class="payment-request-card__row">
+                    <strong>Woofer payouts</strong>
+                    <span class="tone-pill {% if application.organization_payouts.ready_for_payments %}success{% elif application.organization_payouts.status == 'ACTION_REQUIRED' %}action-required{% else %}waiting{% endif %}">
+                        {{ application.organization_payouts.label }}
+                    </span>
+                </div>
+                <p class="detail-paragraph">{{ application.organization_payouts.summary }}</p>
+                {% if application.organization_payouts.requirements %}
+                <ul class="detail-bullets">
+                    {% for requirement in application.organization_payouts.requirements %}
+                    <li>{{ requirement }}</li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                {% if application.organization_payouts.connected_account_id %}
+                <p class="muted">Stripe account: {{ application.organization_payouts.connected_account_id }}</p>
+                {% endif %}
+                <div class="actions">
+                    <a class="button secondary" href="{{ connect_redirect_path }}">{{ application.organization_payouts.cta_label }}</a>
+                </div>
+            </div>
+
+            <div class="section-divider"></div>
+
+            <form method="post" class="stack">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="review" />
+                <label class="field-label" for="review-status">Update application status</label>
+                <select id="review-status" name="status">
+                    <option value="SEEN">Seen</option>
+                    <option value="UNDER_REVIEW">Under review</option>
+                </select>
+                <div class="actions">
+                    <button class="button secondary" type="submit">Save status</button>
+                </div>
+            </form>
+
+            <div class="section-divider"></div>
+
+            {% if application.organization_payouts.payment_requests_enabled %}
+            <form method="post" class="stack">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="payment_request" />
+                <label class="field-label" for="payment-title">Payment title</label>
+                <input id="payment-title" type="text" name="title" value="{{ draft_title }}" placeholder="Adoption payment" />
+
+                <label class="field-label" for="payment-amount">Adoption amount (USD)</label>
+                <input id="payment-amount" type="text" name="amount" value="{{ draft_amount }}" placeholder="250.00" />
+
+                <label class="field-label" for="payment-instructions">Instructions for the adopter</label>
+                <textarea id="payment-instructions" name="instructions" rows="4" placeholder="Share what this payment covers and anything the adopter should know next.">{{ draft_instructions }}</textarea>
+
+                <p class="muted">Woofer will add a 5% service fee on top of the adoption amount and keep the total request visible in the adopter’s thread.</p>
+                <div class="actions">
+                    <button class="button" type="submit">Send payment request</button>
+                </div>
+            </form>
+            {% else %}
+            <div class="stack">
+                <p class="detail-paragraph"><strong>Payment requests stay locked until Woofer payouts are ready.</strong></p>
+                <p class="muted">Once Stripe confirms payout routing for this rescue, you can send the adoption payment through Woofer here.</p>
+            </div>
+            {% endif %}
+        </section>
+    </section>
+{% endblock %}

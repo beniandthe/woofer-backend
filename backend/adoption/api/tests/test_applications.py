@@ -3,7 +3,15 @@ from django.test import TestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from accounts.models import User
-from adoption.models import Organization, Pet, AdopterProfile, AdopterVerificationAsset, Application
+from adoption.models import (
+    Organization,
+    Pet,
+    AdopterProfile,
+    AdopterVerificationAsset,
+    Application,
+    ApplicationMessage,
+    ApplicationPaymentRequest,
+)
 from django.utils import timezone
 
 class ApplicationsTests(TestCase):
@@ -189,3 +197,92 @@ class ApplicationsTests(TestCase):
         self.assertEqual(review.status_code, 200)
         application.refresh_from_db()
         self.assertEqual(application.organization_review_status, Application.OrganizationReviewStatus.UNDER_REVIEW)
+
+    def test_application_detail_includes_thread_messages(self):
+        self._mark_user_application_ready()
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+        create = client.post(
+            f"/api/v1/pets/{self.pet.pet_id}/apply",
+            {"payload": {"message": "I have a calm home and can visit this week."}},
+            format="json",
+        )
+        self.assertEqual(create.status_code, 200)
+        application_id = json.loads(create.content.decode("utf-8"))["data"]["application_id"]
+
+        detail = client.get(f"/api/v1/applications/{application_id}")
+
+        self.assertEqual(detail.status_code, 200)
+        payload = json.loads(detail.content.decode("utf-8"))
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["data"]["application_id"], application_id)
+        self.assertEqual(len(payload["data"]["messages"]), 1)
+        self.assertEqual(payload["data"]["messages"][0]["sender_type"], "SYSTEM")
+
+    def test_org_portal_can_post_message_and_payment_request(self):
+        self._mark_user_application_ready()
+        self.org1.stripe_connected_account_id = "acct_connected_ready"
+        self.org1.stripe_connect_status = Organization.ConnectStatus.READY
+        self.org1.stripe_connect_transfers_enabled = True
+        self.org1.stripe_connect_payouts_enabled = True
+        self.org1.save(
+            update_fields=[
+                "stripe_connected_account_id",
+                "stripe_connect_status",
+                "stripe_connect_transfers_enabled",
+                "stripe_connect_payouts_enabled",
+                "updated_at",
+            ]
+        )
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+        create = client.post(
+            f"/api/v1/pets/{self.pet.pet_id}/apply",
+            {"payload": {"message": "Happy to answer any questions."}},
+            format="json",
+        )
+        self.assertEqual(create.status_code, 200)
+        application_id = json.loads(create.content.decode("utf-8"))["data"]["application_id"]
+        application = Application.objects.get(application_id=application_id)
+
+        org_message = self.client.post(
+            f"/api/v1/applications/{application.application_id}/org/{application.organization_access_token}/messages",
+            {"body": "Thanks for applying. We would love to schedule a meet-and-greet."},
+            format="json",
+        )
+        self.assertEqual(org_message.status_code, 200)
+
+        org_review = self.client.post(
+            f"/api/v1/applications/{application.application_id}/org/{application.organization_access_token}/review",
+            {"status": "UNDER_REVIEW"},
+            format="json",
+        )
+        self.assertEqual(org_review.status_code, 200)
+
+        org_payment = self.client.post(
+            f"/api/v1/applications/{application.application_id}/org/{application.organization_access_token}/payment-requests",
+            {
+                "title": "Adoption payment",
+                "instructions": "This covers the adoption fee once you're ready to finalize.",
+                "adoption_fee_cents": 25000,
+                "currency": "usd",
+            },
+            format="json",
+        )
+        self.assertEqual(org_payment.status_code, 200)
+
+        application.refresh_from_db()
+        self.assertEqual(
+            application.organization_review_status,
+            Application.OrganizationReviewStatus.UNDER_REVIEW,
+        )
+        self.assertTrue(
+            ApplicationMessage.objects.filter(
+                application=application,
+                sender_type=ApplicationMessage.SenderType.ORGANIZATION,
+            ).exists()
+        )
+        payment_request = ApplicationPaymentRequest.objects.get(application=application)
+        self.assertEqual(payment_request.adoption_fee_cents, 25000)
+        self.assertEqual(payment_request.woofer_fee_cents, 1250)
+        self.assertEqual(payment_request.total_cents, 26250)

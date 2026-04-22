@@ -263,12 +263,13 @@ Optional:
 
     .\backend\scripts\check_openai_readiness.ps1
 
-### Woofer payments
+### Woofer payments, trust, and rescue payouts
 Woofer's current payment model is intentionally one-time and optional:
 
-- ID verification unlocks applications and stays outside the paid lane
-- the Rescue-Ready Packet is a one-time payment that unlocks the stronger rescue packet
+- `Application-ready` is the free application floor
+- `Woofer Verified` is the one-time paid trust upgrade that runs through Stripe Identity
 - donations are separate one-time support payments
+- rescue adoption payments route through Woofer only after the rescue completes Stripe Connect payout onboarding
 
 Recommended env:
 - `STRIPE_SECRET_KEY`
@@ -286,8 +287,9 @@ When Stripe product/price IDs are available, Woofer should use those canonical S
 When donation payment links are available, prefer those for lightweight public support surfaces.
 
 Current web surfaces:
-- `/account/verification/` for ID verification and the optional Rescue-Ready Packet
+- `/account/verification/` for the application-ready checklist and optional Woofer Verified upgrade
 - `/support/` for one-time Woofer donations
+- `/applications/respond/<application_id>/<token>/` for the rescue-side Woofer org portal
 
 Stripe webhook endpoint:
 - `POST /api/v1/stripe/webhook`
@@ -303,9 +305,38 @@ Recommended Stripe events:
 - `checkout.session.expired`
 
 Product meaning:
-- `ID Verified` is the free application unlock
-- `Rescue-Ready Packet` is the one-time paid document/home-profile packet
+- `Application-ready` is the free application unlock and requires complete contact details, proof of residence, and at least one home photo
+- `Woofer Verified` is the one-time paid identity trust layer and higher application tier
 - background checks remain a future product and should stay out of current copy
+
+### Rescue payout onboarding
+Woofer now includes a Stripe Connect rescue-onboarding layer so adoption payments stay inside Woofer instead of leaking out to direct email.
+
+Current rescue-side behavior:
+- each application email includes a Woofer org portal link
+- the org portal exposes a `Woofer payouts` section
+- that section creates a Stripe Connect connected account if one does not exist
+- Woofer opens Stripe-hosted onboarding/update links for the rescue
+- Woofer syncs the account state on return
+- adoption payment requests stay locked until the rescue account is payout-ready
+
+Current readiness rules:
+- `stripe_connected_account_id` must exist
+- Stripe transfer capability must be active
+- Stripe payout capability must be active
+- only then can the org create an adoption payment request in Woofer
+
+Recommended live validation:
+1. open an org portal link from a real application
+2. click `Set up Woofer payouts`
+3. finish Stripe onboarding in test mode
+4. return to Woofer and confirm the portal shows `Woofer payouts ready`
+5. create an adoption payment request and verify the adopter sees it in the application hub
+
+Reference docs:
+- [Stripe Connect marketplace onboarding](https://docs.stripe.com/connect/marketplace/tasks/create)
+- [Stripe Account Links v2](https://docs.stripe.com/api/v2/core/account-links/create)
+- [Stripe destination charges](https://docs.stripe.com/connect/destination-charges)
 
 ### Beta release gate
 Use the Beta release gate when you want one publish-readiness pass instead of running production checks by hand:

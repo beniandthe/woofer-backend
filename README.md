@@ -97,6 +97,21 @@ cd web
 .\.venv\Scripts\Activate.ps1
 python manage.py runserver 8001
 
+### Local app entry paths
+Once the web app is running on `http://127.0.0.1:8001`, Woofer now has two clear product lanes:
+
+- Adopter app entry: `http://127.0.0.1:8001/`
+- Organization app entry: `http://127.0.0.1:8001/org/`
+
+Adopter auth stays under the public root flow:
+- `http://127.0.0.1:8001/login/`
+- `http://127.0.0.1:8001/signup/`
+
+Organization auth and workspace entry live under the org namespace:
+- `http://127.0.0.1:8001/org/login/`
+- `http://127.0.0.1:8001/org/signup/`
+- `http://127.0.0.1:8001/org/app/`
+
 ### Beta Sprint Workflow
 See `docs/process/beta-sprint-workflow.md`.
 
@@ -229,12 +244,13 @@ cd C:\Users\rossm\woofer
 .\backend\scripts\check_openai_readiness.ps1
 ```
 
-### Payments and support
-Woofer now supports a one-time payment foundation that keeps basic adoption access free:
+### Payments, verification, and rescue payouts
+Woofer now supports a one-time payment foundation that keeps adoption access free while adding trust and rescue-side payout routing where it matters:
 
-- ID verification remains the application floor
-- the Rescue-Ready Packet is an optional one-time Woofer payment
+- applications unlock from the free `application-ready` profile
+- `Woofer Verified` is the optional one-time Stripe Identity trust upgrade
 - support donations are separate one-time checkouts
+- rescue adoption payments stay inside Woofer only after the rescue finishes Stripe Connect payout onboarding
 
 Required env for Stripe-hosted checkout:
 - `STRIPE_SECRET_KEY`
@@ -270,9 +286,35 @@ Minimum Stripe events to subscribe to:
 - `checkout.session.expired`
 
 Current Woofer trust model:
-- `ID Verified` is required before applications unlock
-- `Rescue-Ready Packet` is the optional one-time paid add-on
+- `Application-ready` is the free application floor and requires full contact details, proof of residence, and at least one home photo
+- `Woofer Verified` is the optional one-time paid trust upgrade and raises the application limit
 - background checks are not part of the current product
+
+### Rescue-side Woofer payouts
+Woofer now includes a rescue payout-readiness layer inside the organization application hub.
+
+What it does:
+- creates a Stripe Connect connected account for the rescue when needed
+- opens Stripe-hosted onboarding from the org portal
+- syncs payout readiness back into Woofer on return
+- locks adoption payment requests until Stripe says payouts and transfers are ready
+
+Current rescue-side flow:
+1. adopter sends an application
+2. rescue opens the Woofer org portal from the application email
+3. rescue completes `Woofer payouts` through Stripe Connect
+4. rescue sends an adoption payment request through Woofer
+5. adopter pays inside Woofer, with Woofer retaining the configured application fee
+
+Important:
+- Woofer currently uses Stripe Connect destination-charge style routing with an application fee
+- rescue payment requests stay disabled until Connect onboarding is complete
+- if you use destination charges with a connected account, Stripe currently recommends Connect onboarding plus the right connected-account configuration for payouts and transfers
+
+Sources:
+- [Stripe Connect marketplace onboarding](https://docs.stripe.com/connect/marketplace/tasks/create)
+- [Stripe Account Links v2](https://docs.stripe.com/api/v2/core/account-links/create)
+- [Stripe destination charges](https://docs.stripe.com/connect/destination-charges)
 
 ### Safe Dry Run (No DB Writes)
 cd backend

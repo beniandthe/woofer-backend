@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Organization workspace{% endblock %}
+
+{% block content %}
+<section class="page-hero page-hero--center page-hero--narrow">
+    <p class="eyebrow">Organization app</p>
+    <h1 class="page-title">{{ dashboard.organization.name }}</h1>
+    <p class="page-subtitle">
+        A rescue-side workspace for listings, applicants, payouts, and team operations inside Woofer.
+    </p>
+</section>
+
+{% if msg == "saved" %}
+<section class="panel status-note status-note--success">
+    <p><strong>Organization details were saved.</strong></p>
+</section>
+{% endif %}
+
+{% if error_message %}
+<section class="panel status-note status-note--error">
+    <p><strong>{{ error_message }}</strong></p>
+</section>
+{% endif %}
+
+<section class="grid-two">
+    <section class="panel panel--section stack">
+        <div>
+            <h2 class="section-title">Workspace status</h2>
+            <p class="section-copy">Woofer uses this status to decide how much of the org workspace is active right now.</p>
+        </div>
+
+        <div class="payment-request-card">
+            <div class="payment-request-card__row">
+                <strong>Organization access</strong>
+                <span class="tone-pill {% if dashboard.membership.status == 'ACTIVE' %}success{% else %}waiting{% endif %}">
+                    {{ dashboard.membership.status|title }}
+                </span>
+            </div>
+            <p class="detail-paragraph">{{ dashboard.membership.approval_note }}</p>
+            {% if dashboard.membership.verified_at %}
+            <p class="muted">Verified on {{ dashboard.membership.verified_at|date:"M j, Y" }}</p>
+            {% endif %}
+        </div>
+
+        <div class="payment-request-card">
+            <div class="payment-request-card__row">
+                <strong>Woofer payouts</strong>
+                <span class="tone-pill {% if dashboard.payouts.ready_for_payments %}success{% elif dashboard.payouts.status == 'ACTION_REQUIRED' %}action-required{% else %}waiting{% endif %}">
+                    {{ dashboard.payouts.label }}
+                </span>
+            </div>
+            <p class="detail-paragraph">{{ dashboard.payouts.summary }}</p>
+            {% if dashboard.payouts.requirements %}
+            <ul class="detail-bullets">
+                {% for requirement in dashboard.payouts.requirements %}
+                <li>{{ requirement }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+    </section>
+
+    <aside class="panel panel--section stack">
+        <div>
+            <h2 class="section-title">Organization profile</h2>
+            <p class="section-copy">The basics Woofer currently has on file for this rescue workspace.</p>
+        </div>
+
+        <p class="detail-paragraph"><strong>Work email:</strong> {{ dashboard.organization.contact_email|default:"Not added yet" }}</p>
+        <p class="detail-paragraph"><strong>Location:</strong> {{ dashboard.organization.location|default:"Not added yet" }}</p>
+        <p class="detail-paragraph"><strong>Website:</strong> {% if dashboard.organization.website_url %}<a href="{{ dashboard.organization.website_url }}">{{ dashboard.organization.website_url }}</a>{% else %}Not added yet{% endif %}</p>
+        <p class="detail-paragraph"><strong>Source:</strong> {{ dashboard.organization.source }}</p>
+    </aside>
+</section>
+
+<section class="panel panel--section stack">
+    <div>
+        <h2 class="section-title">Operations snapshot</h2>
+        <p class="section-copy">A first look at what this org workspace is already carrying inside Woofer.</p>
+    </div>
+
+    <div class="metric-strip">
+        <article class="metric-card">
+            <span class="metric-card__value">{{ dashboard.counts.active_pets }}</span>
+            <span class="metric-card__label">Active pets</span>
+        </article>
+        <article class="metric-card">
+            <span class="metric-card__value">{{ dashboard.counts.applications }}</span>
+            <span class="metric-card__label">Applications</span>
+        </article>
+        <article class="metric-card">
+            <span class="metric-card__value">{{ dashboard.counts.applicant_messages }}</span>
+            <span class="metric-card__label">Applicant messages</span>
+        </article>
+        <article class="metric-card">
+            <span class="metric-card__value">{{ dashboard.counts.open_payment_requests }}</span>
+            <span class="metric-card__label">Open payment requests</span>
+        </article>
+    </div>
+</section>
+
+<section class="panel panel--section stack">
+    <div>
+        <h2 class="section-title">Recent applicants</h2>
+        <p class="section-copy">The next layer will bring the full rescue inbox here. For now, this gives the org side a live starting point.</p>
+    </div>
+
+    {% if dashboard.recent_applications %}
+    <ol class="thread-list list-reset">
+        {% for item in dashboard.recent_applications %}
+        <li class="thread-message thread-message--system">
+            <div class="thread-message__meta">
+                <strong>{{ item.applicant_name }}</strong>
+                <span class="muted">{{ item.created_at|date:"M j, Y" }}</span>
+            </div>
+            <p class="thread-message__body">
+                Applied for {{ item.pet_name }} · {{ item.review_status|title }}
+            </p>
+        </li>
+        {% endfor %}
+    </ol>
+    {% else %}
+    <p class="detail-paragraph">No applicants have landed in this workspace yet.</p>
+    {% endif %}
+</section>
+{% endblock %}

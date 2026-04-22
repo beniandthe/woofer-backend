@@ -7,6 +7,7 @@ from django.conf import settings
 BACKEND_SESSION_COOKIE_KEY = "woofer_backend_sessionid"
 BACKEND_CSRF_COOKIE_KEY = "woofer_backend_csrftoken"
 BACKEND_ACCOUNT_KEY = "woofer_backend_account"
+BACKEND_SURFACE_KEY = "woofer_backend_surface"
 
 
 class WooferAPIError(Exception):
@@ -40,11 +41,33 @@ def get_backend_account(request) -> Optional[Dict[str, Any]]:
     return None
 
 
+def get_backend_surface(request) -> str:
+    if request is None:
+        return "adopter"
+    surface = str(request.session.get(BACKEND_SURFACE_KEY) or "").strip().lower()
+    if surface in {"adopter", "org"}:
+        return surface
+    return "adopter"
+
+
+def set_backend_surface(request, surface: str) -> None:
+    if request is None:
+        return
+    normalized = str(surface or "").strip().lower()
+    request.session[BACKEND_SURFACE_KEY] = "org" if normalized == "org" else "adopter"
+    request.session.modified = True
+
+
 def clear_backend_auth(request) -> None:
     if request is None:
         return
 
-    for key in (BACKEND_SESSION_COOKIE_KEY, BACKEND_CSRF_COOKIE_KEY, BACKEND_ACCOUNT_KEY):
+    for key in (
+        BACKEND_SESSION_COOKIE_KEY,
+        BACKEND_CSRF_COOKIE_KEY,
+        BACKEND_ACCOUNT_KEY,
+        BACKEND_SURFACE_KEY,
+    ):
         request.session.pop(key, None)
     request.session.modified = True
 
@@ -193,13 +216,41 @@ def _request(
     return response, payload
 
 
-def api_get(path: str, *, request=None, token: Optional[str] = None, params: Optional[Any] = None) -> Dict[str, Any]:
-    _, payload = _request("GET", path, request=request, token=token, params=params)
+def api_get(
+    path: str,
+    *,
+    request=None,
+    token: Optional[str] = None,
+    params: Optional[Any] = None,
+    include_dev_auth: bool = True,
+) -> Dict[str, Any]:
+    _, payload = _request(
+        "GET",
+        path,
+        request=request,
+        token=token,
+        params=params,
+        include_dev_auth=include_dev_auth,
+    )
     return payload
 
 
-def api_post(path: str, body: dict, *, request=None, token: Optional[str] = None) -> Dict[str, Any]:
-    _, payload = _request("POST", path, request=request, token=token, json_body=body)
+def api_post(
+    path: str,
+    body: dict,
+    *,
+    request=None,
+    token: Optional[str] = None,
+    include_dev_auth: bool = True,
+) -> Dict[str, Any]:
+    _, payload = _request(
+        "POST",
+        path,
+        request=request,
+        token=token,
+        json_body=body,
+        include_dev_auth=include_dev_auth,
+    )
     return payload
 
 
@@ -210,6 +261,7 @@ def api_post_multipart(
     files: dict,
     request=None,
     token: Optional[str] = None,
+    include_dev_auth: bool = True,
 ) -> Dict[str, Any]:
     _, payload = _request(
         "POST",
@@ -218,17 +270,44 @@ def api_post_multipart(
         token=token,
         form_body=form_body,
         files=files,
+        include_dev_auth=include_dev_auth,
     )
     return payload
 
 
-def api_put(path: str, json_body: dict, *, request=None, token: Optional[str] = None) -> Dict[str, Any]:
-    _, payload = _request("PUT", path, request=request, token=token, json_body=json_body)
+def api_put(
+    path: str,
+    json_body: dict,
+    *,
+    request=None,
+    token: Optional[str] = None,
+    include_dev_auth: bool = True,
+) -> Dict[str, Any]:
+    _, payload = _request(
+        "PUT",
+        path,
+        request=request,
+        token=token,
+        json_body=json_body,
+        include_dev_auth=include_dev_auth,
+    )
     return payload
 
 
-def api_delete(path: str, *, request=None, token: Optional[str] = None) -> Dict[str, Any]:
-    _, payload = _request("DELETE", path, request=request, token=token)
+def api_delete(
+    path: str,
+    *,
+    request=None,
+    token: Optional[str] = None,
+    include_dev_auth: bool = True,
+) -> Dict[str, Any]:
+    _, payload = _request(
+        "DELETE",
+        path,
+        request=request,
+        token=token,
+        include_dev_auth=include_dev_auth,
+    )
     return payload
 
 
@@ -267,4 +346,46 @@ def api_logout(request) -> Dict[str, Any]:
         )
     finally:
         clear_backend_auth(request)
+    return payload
+
+
+def api_org_login(request, *, email: str, password: str) -> Dict[str, Any]:
+    clear_backend_auth(request)
+    _, payload = _request(
+        "POST",
+        "/api/v1/org-auth/login",
+        request=request,
+        json_body={"email": email, "password": password},
+        include_dev_auth=False,
+    )
+    return payload
+
+
+def api_org_signup(
+    request,
+    *,
+    first_name: str,
+    last_name: str,
+    email: str,
+    password: str,
+    organization_name: str,
+    website_url: str = "",
+    location: str = "",
+) -> Dict[str, Any]:
+    clear_backend_auth(request)
+    _, payload = _request(
+        "POST",
+        "/api/v1/org-auth/signup",
+        request=request,
+        json_body={
+            "first_name": first_name,
+            "last_name": last_name,
+            "email": email,
+            "password": password,
+            "organization_name": organization_name,
+            "website_url": website_url,
+            "location": location,
+        },
+        include_dev_auth=False,
+    )
     return payload

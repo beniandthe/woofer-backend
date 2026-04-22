@@ -22,3 +22,6 @@ media/
 # Data
 backend/tmp/
 woofer_full_project_export.zip
+
+# Local outreach drafts
+docs/outreach/la-shelter-beta-email.md

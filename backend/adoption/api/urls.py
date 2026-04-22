@@ -11,8 +11,21 @@ from adoption.api.views.interests_create import PetInterestCreateView
 from adoption.api.views.interests_list import InterestsListView
 from adoption.api.views.applications_list import ApplicationsListView
 from adoption.api.views.auth import AuthLoginView, AuthLogoutView, AuthSignupView
+from adoption.api.views.org_auth import OrgAuthLoginView, OrgAuthSignupView, OrgDashboardView
 from adoption.api.views.pet_apply import PetApplyCreateView
 from adoption.api.views.application_review import ApplicationReviewActionView
+from adoption.api.views.application_hub import (
+    ApplicationDetailView,
+    ApplicationMessageCreateView,
+    ApplicationPaymentConfirmView,
+    ApplicationPaymentRequestCheckoutView,
+    OrganizationConnectOnboardingView,
+    OrganizationConnectSyncView,
+    OrganizationApplicationHubView,
+    OrganizationApplicationMessageCreateView,
+    OrganizationApplicationPaymentRequestCreateView,
+    OrganizationApplicationReviewUpdateView,
+)
 from adoption.api.views.profile_verification import (
     ProfileVerificationAssetDeleteView,
     ProfileIdentityVerificationConfirmView,
@@ -35,6 +48,9 @@ urlpatterns = [
     path("auth/signup", AuthSignupView.as_view(), name="v1-auth-signup"),
     path("auth/login", AuthLoginView.as_view(), name="v1-auth-login"),
     path("auth/logout", AuthLogoutView.as_view(), name="v1-auth-logout"),
+    path("org-auth/signup", OrgAuthSignupView.as_view(), name="v1-org-auth-signup"),
+    path("org-auth/login", OrgAuthLoginView.as_view(), name="v1-org-auth-login"),
+    path("org/dashboard", OrgDashboardView.as_view(), name="v1-org-dashboard"),
     path("me", MeView.as_view(), name="v1-me"),
     path("profile", ProfileView.as_view(), name="v1-profile"),
     path("profile/verification-assets", ProfileVerificationAssetUploadView.as_view(), name="v1-profile-verification-assets"),
@@ -63,6 +79,56 @@ urlpatterns = [
     path("interests", InterestsListView.as_view(), name="v1-interests-list"),
     path("pets/<uuid:pet_id>/apply", PetApplyCreateView.as_view(), name="v1-pets-apply"),
     path("applications", ApplicationsListView.as_view()),
+    path(
+        "applications/<uuid:application_id>",
+        ApplicationDetailView.as_view(),
+        name="v1-applications-detail",
+    ),
+    path(
+        "applications/<uuid:application_id>/messages",
+        ApplicationMessageCreateView.as_view(),
+        name="v1-applications-messages",
+    ),
+    path(
+        "applications/payment-requests/<uuid:payment_request_id>/checkout",
+        ApplicationPaymentRequestCheckoutView.as_view(),
+        name="v1-application-payment-request-checkout",
+    ),
+    path(
+        "applications/payments/confirm",
+        ApplicationPaymentConfirmView.as_view(),
+        name="v1-application-payments-confirm",
+    ),
+    path(
+        "applications/<uuid:application_id>/org/<str:token>",
+        OrganizationApplicationHubView.as_view(),
+        name="v1-applications-org-hub",
+    ),
+    path(
+        "applications/<uuid:application_id>/org/<str:token>/messages",
+        OrganizationApplicationMessageCreateView.as_view(),
+        name="v1-applications-org-messages",
+    ),
+    path(
+        "applications/<uuid:application_id>/org/<str:token>/review",
+        OrganizationApplicationReviewUpdateView.as_view(),
+        name="v1-applications-org-review",
+    ),
+    path(
+        "applications/<uuid:application_id>/org/<str:token>/payment-requests",
+        OrganizationApplicationPaymentRequestCreateView.as_view(),
+        name="v1-applications-org-payment-requests",
+    ),
+    path(
+        "applications/<uuid:application_id>/org/<str:token>/connect/onboarding",
+        OrganizationConnectOnboardingView.as_view(),
+        name="v1-applications-org-connect-onboarding",
+    ),
+    path(
+        "applications/<uuid:application_id>/org/<str:token>/connect/sync",
+        OrganizationConnectSyncView.as_view(),
+        name="v1-applications-org-connect-sync",
+    ),
     path(
         "applications/<uuid:application_id>/review/<str:action>",
         ApplicationReviewActionView.as_view(),

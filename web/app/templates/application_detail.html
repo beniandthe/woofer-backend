@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Application Hub{% endblock %}
+
+{% block content %}
+    <section class="page-hero page-hero--center page-hero--narrow">
+        <h1 class="page-title">Application hub</h1>
+        <p class="page-subtitle">
+            Woofer keeps rescue updates, next steps, and payment requests attached to this application so the process stays visible from start to finish.
+        </p>
+    </section>
+
+    {% if msg == "sent" %}
+    <section class="panel status-note status-note--success">
+        <p><strong>Your message was sent through Woofer.</strong></p>
+    </section>
+    {% elif msg == "payment_confirmed" %}
+    <section class="panel status-note status-note--success">
+        <p><strong>Woofer confirmed that payment.</strong></p>
+        <p class="muted">The organization can keep the next steps moving here.</p>
+    </section>
+    {% elif msg == "payment_cancelled" %}
+    <section class="panel status-note status-note--muted">
+        <p><strong>That payment was not completed.</strong></p>
+        <p class="muted">The request stays attached to this application if you need to reopen it.</p>
+    </section>
+    {% endif %}
+
+    {% if error_message %}
+    <section class="panel status-note status-note--error">
+        <p><strong>{{ error_message }}</strong></p>
+    </section>
+    {% endif %}
+
+    <section class="panel panel--section panel--section-spacious">
+        <div class="application-layout">
+            <div class="stack application-layout__main">
+                <div class="tone-pill {% if application.journey.tone == 'action_required' %}action-required{% elif application.journey.tone == 'follow_up' %}follow-up{% else %}waiting{% endif %}">
+                    {{ application.journey.label|default:"Tracked in Woofer" }}
+                </div>
+
+                <div>
+                    <h2 class="section-title">
+                        <a href="/pets/{{ application.pet_id }}/">{{ application.pet_name }}</a>
+                    </h2>
+                    <p class="section-copy">
+                        {{ application.organization_name }}
+                        {% if application.organization_location %} · {{ application.organization_location }}{% endif %}
+                        · Submitted {{ application.created_at|slice:":10" }}
+                    </p>
+                </div>
+
+                <p class="feed-card__summary">{{ application.journey.summary }}</p>
+
+                {% if application.journey.checklist %}
+                <ul class="checklist">
+                    {% for step in application.journey.checklist %}
+                    <li style="margin-bottom: 12px;">
+                        <strong>{{ step.title }}</strong><br />
+                        <span class="muted">{{ step.body }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+
+                <div class="actions">
+                    <a class="button secondary" href="/pets/{{ application.pet_id }}/">Visit pet again</a>
+                    <a class="button secondary" href="/applications/">Back to applications</a>
+                </div>
+            </div>
+
+            <aside class="stack application-layout__aside">
+                {% if application.applicant_message %}
+                <p class="detail-paragraph"><strong>Your note:</strong> {{ application.applicant_message }}</p>
+                {% endif %}
+                {% if application.organization_review %}
+                <p class="detail-paragraph"><strong>Rescue status:</strong> {{ application.organization_review.label }}</p>
+                {% endif %}
+                {% if application.adoption.fee %}
+                <p class="detail-paragraph"><strong>Listed adoption fee:</strong> {{ application.adoption.fee }}</p>
+                {% endif %}
+                {% if application.adoption.requirements %}
+                <p class="detail-paragraph"><strong>Requirements:</strong> {{ application.adoption.requirements|join:", " }}</p>
+                {% endif %}
+                <p class="muted detail-paragraph">
+                    Woofer handoff status: <strong>{{ application.email_status }}</strong>
+                </p>
+            </aside>
+        </div>
+    </section>
+
+    <section class="application-hub-grid">
+        <section class="panel panel--section stack">
+            <div class="section-heading">
+                <h2 class="section-title">Conversation</h2>
+                <p class="section-copy">Keep every rescue update and question inside Woofer.</p>
+            </div>
+
+            {% if application.messages %}
+            <ol class="thread-list list-reset">
+                {% for message in application.messages %}
+                <li class="thread-message thread-message--{{ message.sender_type|lower }}">
+                    <div class="thread-message__meta">
+                        <strong>{{ message.sender_label|default:message.sender_type|title }}</strong>
+                        <span class="muted">{{ message.created_at|slice:":16"|cut:"T" }}</span>
+                    </div>
+                    <p class="thread-message__body">{{ message.body }}</p>
+                </li>
+                {% endfor %}
+            </ol>
+            {% else %}
+            <p class="muted">No thread messages yet. The first rescue update will appear here.</p>
+            {% endif %}
+
+            <form method="post" class="stack">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="message" />
+                <label class="field-label" for="application-message">Reply in Woofer</label>
+                <textarea id="application-message" name="body" rows="4" placeholder="Send a concise update or question to the rescue."></textarea>
+                <div class="actions">
+                    <button class="button" type="submit">Send message</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel panel--section stack">
+            <div class="section-heading">
+                <h2 class="section-title">Payment requests</h2>
+                <p class="section-copy">If a rescue needs an adoption payment, Woofer keeps the request and receipt in one place.</p>
+            </div>
+
+            {% if application.payment_requests %}
+            <div class="stack">
+                {% for payment in application.payment_requests %}
+                <div class="payment-request-card">
+                    <div class="payment-request-card__row">
+                        <strong>{{ payment.title }}</strong>
+                        <span class="tone-pill {% if payment.status == 'PAID' %}success{% elif payment.status == 'OPEN' %}action-required{% else %}waiting{% endif %}">
+                            {{ payment.status|title }}
+                        </span>
+                    </div>
+                    {% if payment.instructions %}
+                    <p class="detail-paragraph">{{ payment.instructions }}</p>
+                    {% endif %}
+                    <dl class="payment-breakdown">
+                        <div><dt>Adoption amount</dt><dd>{{ payment.adoption_fee_display }}</dd></div>
+                        <div><dt>Woofer service fee</dt><dd>{{ payment.woofer_fee_display }}</dd></div>
+                        <div class="payment-breakdown__total"><dt>Total</dt><dd>{{ payment.total_display }}</dd></div>
+                    </dl>
+
+                    {% if payment.status == 'OPEN' %}
+                        {% if payment.checkout_ready %}
+                        <form method="post" class="actions">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="pay" />
+                            <input type="hidden" name="payment_request_id" value="{{ payment.payment_request_id }}" />
+                            <button class="button" type="submit">Pay through Woofer</button>
+                        </form>
+                        {% else %}
+                        <p class="muted">Woofer has the request ready, but this organization still needs payment routing enabled before checkout can open here.</p>
+                        {% endif %}
+                    {% elif payment.status == 'PAID' %}
+                    <p class="muted">Paid {{ payment.paid_at|slice:":16"|cut:"T" }}</p>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="muted">No payment requests yet. If the rescue needs an adoption payment, it will appear here instead of getting buried in email.</p>
+            {% endif %}
+        </section>
+    </section>
+{% endblock %}

@@ -1,8 +1,8 @@
 from django.conf import settings
 from django.http import Http404
-from django.utils import timezone
 
 from adoption.models import Application
+from adoption.services.application_hub_service import ApplicationHubService
 
 
 class ApplicationReviewService:
@@ -23,12 +23,14 @@ class ApplicationReviewService:
 
         normalized_action = str(action or "").strip().lower()
         if normalized_action == "seen":
-            application.organization_review_status = Application.OrganizationReviewStatus.SEEN
+            status = Application.OrganizationReviewStatus.SEEN
         elif normalized_action == "under-review":
-            application.organization_review_status = Application.OrganizationReviewStatus.UNDER_REVIEW
+            status = Application.OrganizationReviewStatus.UNDER_REVIEW
         else:
             raise Http404("Unknown review action.")
 
-        application.organization_reviewed_at = timezone.now()
-        application.save(update_fields=["organization_review_status", "organization_reviewed_at"])
-        return application
+        return ApplicationHubService.set_review_status(
+            application=application,
+            status=status,
+            actor_label=application.organization.name or "The organization",
+        )

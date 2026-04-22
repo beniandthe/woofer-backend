@@ -5,7 +5,9 @@
 {% block content %}
 <section class="auth-shell auth-shell--centered">
     <div class="auth-shell__intro">
-        <h1 class="page-title auth-shell__title">Create your account</h1>
+        <p class="eyebrow auth-shell__eyebrow">Adopter app</p>
+        <h1 class="page-title auth-shell__title">Create your adopter account</h1>
+        <p class="page-subtitle auth-shell__subtitle">Start with the essentials, then build the profile details Woofer uses for matches and applications.</p>
     </div>
 
     <form method="post" class="auth-form">
@@ -37,10 +39,14 @@
         </label>
 
         <div class="auth-form__actions">
-            <button type="submit">Create account</button>
+            <button type="submit">Create adopter account</button>
         </div>
     </form>
 
     <p class="auth-shell__linkline"><a href="/login/">Sign in</a></p>
+    <div class="auth-shell__split">
+        <p class="auth-shell__meta">Rescue or shelter team?</p>
+        <p class="auth-shell__orglink"><a href="/org/">Organization access</a></p>
+    </div>
 </section>
 {% endblock %}

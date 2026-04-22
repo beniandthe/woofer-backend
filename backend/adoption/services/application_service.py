@@ -2,6 +2,7 @@ from django.db import transaction, IntegrityError
 from rest_framework.exceptions import ValidationError, NotFound
 
 from adoption.models import Application, Pet
+from adoption.services.application_hub_service import ApplicationHubService
 from adoption.services.application_limit_service import ApplicationLimitService
 from adoption.services.notification_service import NotificationService
 from adoption.services.handoff_payload_builder import HandoffPayloadBuilder
@@ -62,6 +63,7 @@ class ApplicationService:
         )
 
         # Create idempotent inside transaction
+        created_new = False
         try:
             with transaction.atomic():
                 app = Application.objects.create(
@@ -72,6 +74,7 @@ class ApplicationService:
                     profile_snapshot=profile_snapshot,
                     handoff_payload=handoff_payload,
                 )
+                created_new = True
         except IntegrityError:
             app = Application.objects.with_list_context().get(user=user, pet=pet)
             fields_to_update = []
@@ -86,6 +89,15 @@ class ApplicationService:
                 fields_to_update.append("handoff_payload")
             if fields_to_update:
                 app.save(update_fields=fields_to_update)
+
+        if created_new:
+            ApplicationHubService.create_system_message(
+                application=app,
+                body=(
+                    f"Woofer sent your application for {pet.name} to {pet.organization.name}. "
+                    "Any rescue updates that happen inside Woofer will stay here."
+                ),
+            )
 
         # notify AFTER transaction so side effects aren't tied to rollback
         NotificationService.notify_application_created(app)

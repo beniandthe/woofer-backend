@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from django.conf import settings
 from django.db import models
@@ -12,6 +13,10 @@ def verification_asset_upload_to(instance, filename):
         f"verification/{instance.profile.user_id}/"
         f"{instance.kind.lower()}/{uuid.uuid4().hex}{extension}"
     )
+
+
+def application_access_token_default():
+    return secrets.token_urlsafe(24)
 
 
 class PetQuerySet(models.QuerySet):
@@ -133,6 +138,7 @@ class ApplicationQuerySet(models.QuerySet):
     def with_list_context(self):
         return (
             self.select_related("pet", "organization", "pet__risk", "pet__ai_enrichment")
+            .prefetch_related("payment_requests")
             .only(
                 "application_id",
                 "user_id",
@@ -192,6 +198,12 @@ class ApplicationQuerySet(models.QuerySet):
 
 
 class Organization(models.Model):
+    class ConnectStatus(models.TextChoices):
+        NOT_STARTED = "NOT_STARTED"
+        ONBOARDING = "ONBOARDING"
+        ACTION_REQUIRED = "ACTION_REQUIRED"
+        READY = "READY"
+
     organization_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     source = models.CharField(max_length=50)  # PETFINDER, RESCUEGROUPS (enum later)
     source_org_id = models.CharField(max_length=255)  # provider org id
@@ -204,6 +216,20 @@ class Organization(models.Model):
     adoption_url = models.URLField(blank=True, default="")
     meet_pets = models.TextField(blank=True, default="")
     is_common_application_accepted = models.BooleanField(default=False)
+    stripe_connected_account_id = models.CharField(max_length=255, blank=True, default="")
+    stripe_connect_status = models.CharField(
+        max_length=24,
+        choices=ConnectStatus.choices,
+        default=ConnectStatus.NOT_STARTED,
+    )
+    stripe_connect_requirements = models.JSONField(default=list, blank=True)
+    stripe_connect_details_submitted = models.BooleanField(default=False)
+    stripe_connect_payouts_enabled = models.BooleanField(default=False)
+    stripe_connect_transfers_enabled = models.BooleanField(default=False)
+    stripe_connect_last_checked_at = models.DateTimeField(null=True, blank=True)
+    stripe_connect_onboarding_started_at = models.DateTimeField(null=True, blank=True)
+    stripe_connect_ready_at = models.DateTimeField(null=True, blank=True)
+    stripe_connect_last_error = models.CharField(max_length=255, blank=True, default="")
 
     # Geocoding v0 (12.5)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
@@ -232,6 +258,56 @@ class Organization(models.Model):
 
         def __str__(self):
             return self.name
+
+
+class OrganizationMembership(models.Model):
+    class Role(models.TextChoices):
+        OWNER = "OWNER"
+        ADMIN = "ADMIN"
+        MEMBER = "MEMBER"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING"
+        ACTIVE = "ACTIVE"
+        SUSPENDED = "SUSPENDED"
+
+    membership_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="memberships",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="organization_memberships",
+    )
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.OWNER)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    title = models.CharField(max_length=120, blank=True, default="")
+    approval_note = models.CharField(max_length=255, blank=True, default="")
+    verified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "user"],
+                name="uniq_org_membership_org_user",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "status"]),
+            models.Index(fields=["organization", "status"]),
+        ]
+
+    def __str__(self):
+        return f"{self.organization.name} · {self.user.email}"
 
 
 class Pet(models.Model):
@@ -825,6 +901,11 @@ class Application(models.Model):
         default=OrganizationReviewStatus.NEW,
     )
     organization_reviewed_at = models.DateTimeField(null=True, blank=True)
+    organization_access_token = models.CharField(
+        max_length=64,
+        default=application_access_token_default,
+        blank=True,
+    )
     payload = models.JSONField(default=dict, blank=True)  # adopter entered fields for handoff
     profile_snapshot = models.JSONField(default=dict, blank=True)
     handoff_payload = models.JSONField(default=dict, blank=True)
@@ -838,6 +919,80 @@ class Application(models.Model):
             models.Index(fields=["created_at"]),
             models.Index(fields=["email_status"]),
             models.Index(fields=["user", "-created_at"], name="application_user_created_idx"),
+            models.Index(fields=["organization_access_token"]),
+        ]
+
+
+class ApplicationMessage(models.Model):
+    class SenderType(models.TextChoices):
+        ADOPTER = "ADOPTER"
+        ORGANIZATION = "ORGANIZATION"
+        SYSTEM = "SYSTEM"
+
+    class Kind(models.TextChoices):
+        NOTE = "NOTE"
+        STATUS_UPDATE = "STATUS_UPDATE"
+        PAYMENT_UPDATE = "PAYMENT_UPDATE"
+
+    message_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    application = models.ForeignKey(
+        Application,
+        on_delete=models.CASCADE,
+        related_name="messages",
+    )
+    sender_type = models.CharField(max_length=20, choices=SenderType.choices)
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.NOTE)
+    sender_label = models.CharField(max_length=120, blank=True, default="")
+    body = models.TextField()
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["application", "created_at"]),
+            models.Index(fields=["sender_type", "created_at"]),
+        ]
+
+
+class ApplicationPaymentRequest(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "OPEN"
+        PAID = "PAID"
+        CANCELED = "CANCELED"
+        FAILED = "FAILED"
+        EXPIRED = "EXPIRED"
+
+    payment_request_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    application = models.ForeignKey(
+        Application,
+        on_delete=models.CASCADE,
+        related_name="payment_requests",
+    )
+    title = models.CharField(max_length=120, default="Adoption payment")
+    instructions = models.TextField(blank=True, default="")
+    requested_by_label = models.CharField(max_length=120, blank=True, default="")
+    adoption_fee_cents = models.PositiveIntegerField()
+    woofer_fee_cents = models.PositiveIntegerField(default=0)
+    total_cents = models.PositiveIntegerField()
+    currency = models.CharField(max_length=3, default="usd")
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.OPEN,
+    )
+    stripe_checkout_session_id = models.CharField(max_length=255, blank=True, default="")
+    stripe_payment_intent_id = models.CharField(max_length=255, blank=True, default="")
+    checkout_url = models.URLField(max_length=2000, blank=True, default="")
+    metadata = models.JSONField(default=dict, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["application", "-created_at"]),
+            models.Index(fields=["status", "-created_at"]),
+            models.Index(fields=["stripe_checkout_session_id"]),
         ]
 
 

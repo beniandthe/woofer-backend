@@ -1,4 +1,5 @@
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -12,6 +13,8 @@ from .api_client import (
     api_get,
     api_login,
     api_logout,
+    api_org_login,
+    api_org_signup,
     api_post,
     api_post_multipart,
     api_put,
@@ -19,7 +22,9 @@ from .api_client import (
     backend_access_available,
     clear_backend_auth,
     get_backend_account,
+    get_backend_surface,
     has_backend_session,
+    set_backend_surface,
 )
 
 SPECIES_OPTIONS = [
@@ -1040,6 +1045,21 @@ def _build_application_dashboard(items):
     return dashboard
 
 
+def _parse_amount_to_cents(raw_value):
+    safe_value = str(raw_value or "").strip().replace("$", "")
+    if not safe_value:
+        raise ValueError("Add a payment amount before sending it through Woofer.")
+    try:
+        amount = Decimal(safe_value)
+    except InvalidOperation as exc:
+        raise ValueError("Use a valid dollar amount, like 250 or 250.00.") from exc
+
+    if amount <= 0:
+        raise ValueError("Use a positive payment amount.")
+
+    return int((amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) * 100)
+
+
 def _with_message(path, message):
     parts = urlsplit(path or "/")
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
@@ -1054,9 +1074,18 @@ def _redirect_target(request, default):
     return default
 
 
+def _surface_home_path(request):
+    return "/org/app/" if get_backend_surface(request) == "org" else "/app/"
+
+
 def _login_redirect_path(request):
     next_value = request.get_full_path() if request is not None else "/app/"
     return f"/login/?{urlencode({'next': next_value})}"
+
+
+def _org_login_redirect_path(request):
+    next_value = request.get_full_path() if request is not None else "/org/app/"
+    return f"/org/login/?{urlencode({'next': next_value})}"
 
 
 def _collect_error_messages(details):
@@ -1092,7 +1121,7 @@ def _liked_pet_ids(request):
 
 def landing(request):
     if has_backend_session(request):
-        return redirect("/app/")
+        return redirect(_surface_home_path(request))
 
     return render(
         request,
@@ -1108,7 +1137,7 @@ def landing(request):
 
 def login_view(request):
     if has_backend_session(request):
-        return redirect(_redirect_target(request, "/app/"))
+        return redirect(_redirect_target(request, _surface_home_path(request)))
 
     if request.method == "POST":
         email = (request.POST.get("email") or "").strip()
@@ -1116,6 +1145,7 @@ def login_view(request):
 
         try:
             api_login(request, email=email, password=password)
+            set_backend_surface(request, "adopter")
             return redirect(_redirect_target(request, "/app/"))
         except WooferAPIError as error:
             return render(
@@ -1142,7 +1172,7 @@ def login_view(request):
 
 def signup_view(request):
     if has_backend_session(request):
-        return redirect(_redirect_target(request, "/app/"))
+        return redirect(_redirect_target(request, _surface_home_path(request)))
 
     if request.method == "POST":
         first_name = (request.POST.get("first_name") or "").strip()
@@ -1152,6 +1182,7 @@ def signup_view(request):
 
         try:
             api_signup(request, first_name=first_name, last_name=last_name, email=email, password=password)
+            set_backend_surface(request, "adopter")
             return redirect("/account/setup/")
         except WooferAPIError as error:
             return render(
@@ -1178,6 +1209,144 @@ def signup_view(request):
             "next_target": _redirect_target(request, "/account/setup/"),
         },
     )
+
+
+def org_access(request):
+    if has_backend_session(request) and get_backend_surface(request) == "org":
+        return redirect("/org/app/")
+    return render(
+        request,
+        "org_access.html",
+        {
+            "org_waitlist_email": "hello@woofer.app",
+            "error_message": None,
+        },
+    )
+
+
+def org_login_view(request):
+    if has_backend_session(request) and get_backend_surface(request) == "org":
+        return redirect(_redirect_target(request, "/org/app/"))
+
+    if request.method == "POST":
+        email = (request.POST.get("email") or "").strip()
+        password = request.POST.get("password") or ""
+
+        try:
+            api_org_login(request, email=email, password=password)
+            set_backend_surface(request, "org")
+            return redirect(_redirect_target(request, "/org/app/"))
+        except WooferAPIError as error:
+            return render(
+                request,
+                "org_login.html",
+                {
+                    "email": email,
+                    "error_message": _auth_form_error(error),
+                    "next_target": _redirect_target(request, "/org/app/"),
+                },
+                status=400 if error.status_code < 500 else 502,
+            )
+
+    return render(
+        request,
+        "org_login.html",
+        {
+            "email": "",
+            "error_message": None,
+            "next_target": _redirect_target(request, "/org/app/"),
+        },
+    )
+
+
+def org_signup_view(request):
+    if has_backend_session(request) and get_backend_surface(request) == "org":
+        return redirect(_redirect_target(request, "/org/app/"))
+
+    if request.method == "POST":
+        first_name = (request.POST.get("first_name") or "").strip()
+        last_name = (request.POST.get("last_name") or "").strip()
+        email = (request.POST.get("email") or "").strip()
+        password = request.POST.get("password") or ""
+        organization_name = (request.POST.get("organization_name") or "").strip()
+        website_url = (request.POST.get("website_url") or "").strip()
+        location = (request.POST.get("location") or "").strip()
+
+        try:
+            api_org_signup(
+                request,
+                first_name=first_name,
+                last_name=last_name,
+                email=email,
+                password=password,
+                organization_name=organization_name,
+                website_url=website_url,
+                location=location,
+            )
+            set_backend_surface(request, "org")
+            return redirect("/org/app/")
+        except WooferAPIError as error:
+            return render(
+                request,
+                "org_signup.html",
+                {
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "email": email,
+                    "organization_name": organization_name,
+                    "website_url": website_url,
+                    "location": location,
+                    "error_message": _auth_form_error(error),
+                    "next_target": _redirect_target(request, "/org/app/"),
+                },
+                status=400 if error.status_code < 500 else 502,
+            )
+
+    return render(
+        request,
+        "org_signup.html",
+        {
+            "first_name": "",
+            "last_name": "",
+            "email": "",
+            "organization_name": "",
+            "website_url": "",
+            "location": "",
+            "error_message": None,
+            "next_target": _redirect_target(request, "/org/app/"),
+        },
+    )
+
+
+def org_dashboard(request):
+    if not has_backend_session(request):
+        return redirect(_org_login_redirect_path(request))
+
+    set_backend_surface(request, "org")
+    try:
+        api_result = api_get("/api/v1/org/dashboard", request=request)
+        dashboard = (api_result or {}).get("data") or {}
+        return render(
+            request,
+            "org_dashboard.html",
+            {
+                "dashboard": dashboard,
+                "msg": request.GET.get("msg"),
+                "error_message": None,
+            },
+        )
+    except WooferAPIError as error:
+        if error.status_code >= 500:
+            return _render_api_error(request, error)
+        return render(
+            request,
+            "org_access.html",
+            {
+                "org_waitlist_email": "hello@woofer.app",
+                "error_message": _auth_form_error(error),
+            },
+            status=403,
+        )
 
 
 def logout_view(request):
@@ -1787,6 +1956,7 @@ def apply_pet(request, pet_id):
                 "apply_confirmation.html",
                 {
                     "message": "Application tracked in Woofer",
+                    "application_id": data.get("application_id"),
                     "email_status": data.get("email_status"),
                     "disclaimer": "This is not an approval. Woofer keeps the handoff visible here while the rescue takes it from there.",
                     "apply_url": data.get("apply_url"),
@@ -1908,6 +2078,220 @@ def applications(request):
             {
                 "items": items,
                 "dashboard": _build_application_dashboard(items),
+            },
+        )
+    except WooferAPIError as e:
+        return _render_api_error(request, e)
+
+
+def application_detail(request, application_id):
+    if not has_backend_session(request):
+        return redirect(_login_redirect_path(request))
+
+    status_message = request.GET.get("msg")
+    error_message = None
+
+    try:
+        if (
+            request.method == "GET"
+            and str(request.GET.get("payment") or "").strip().lower() == "success"
+            and str(request.GET.get("session_id") or "").strip()
+        ):
+            try:
+                api_post(
+                    "/api/v1/applications/payments/confirm",
+                    {"session_id": request.GET.get("session_id")},
+                    request=request,
+                )
+                status_message = status_message or "payment_confirmed"
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
+                error_message = _auth_form_error(error)
+
+        if request.method == "POST":
+            action = (request.POST.get("action") or "").strip().lower()
+            if action == "message":
+                body = (request.POST.get("body") or "").strip()
+                try:
+                    api_post(
+                        f"/api/v1/applications/{application_id}/messages",
+                        {"body": body},
+                        request=request,
+                    )
+                    return redirect(f"/applications/{application_id}/?msg=sent")
+                except WooferAPIError as error:
+                    if error.status_code >= 500:
+                        return _render_api_error(request, error)
+                    error_message = _auth_form_error(error)
+            elif action == "pay":
+                payment_request_id = (request.POST.get("payment_request_id") or "").strip()
+                success_url = (
+                    f"{request.build_absolute_uri(f'/applications/{application_id}/')}"
+                    "?payment=success&session_id={CHECKOUT_SESSION_ID}"
+                )
+                cancel_url = f"{request.build_absolute_uri(f'/applications/{application_id}/')}?msg=payment_cancelled"
+                try:
+                    checkout = api_post(
+                        f"/api/v1/applications/payment-requests/{payment_request_id}/checkout",
+                        {
+                            "success_url": success_url,
+                            "cancel_url": cancel_url,
+                        },
+                        request=request,
+                    )
+                    checkout_url = ((checkout or {}).get("data") or {}).get("checkout_url", "")
+                    if checkout_url:
+                        return redirect(checkout_url)
+                    error_message = "Woofer could not open that payment checkout yet."
+                except WooferAPIError as error:
+                    if error.status_code >= 500:
+                        return _render_api_error(request, error)
+                    error_message = _auth_form_error(error)
+
+        api_result = api_get(f"/api/v1/applications/{application_id}", request=request)
+        application = (api_result or {}).get("data") or {}
+        return render(
+            request,
+            "application_detail.html",
+            {
+                "application": application,
+                "msg": status_message,
+                "error_message": error_message,
+            },
+        )
+    except WooferAPIError as e:
+        return _render_api_error(request, e)
+
+
+def _organization_application_portal_path(application_id, token):
+    return f"/applications/respond/{application_id}/{token}/"
+
+
+def organization_connect_redirect(request, application_id, token):
+    portal_path = _organization_application_portal_path(application_id, token)
+    try:
+        api_result = api_post(
+            f"/api/v1/applications/{application_id}/org/{token}/connect/onboarding",
+            {},
+            include_dev_auth=False,
+        )
+        onboarding_url = ((api_result or {}).get("data") or {}).get("onboarding_url", "")
+        if onboarding_url:
+            return redirect(onboarding_url)
+        request.session["org_connect_error"] = (
+            "Woofer could not open Stripe onboarding for this rescue yet."
+        )
+        return redirect(_with_message(portal_path, "connect_error"))
+    except WooferAPIError as error:
+        if error.status_code >= 500:
+            return _render_api_error(request, error)
+        request.session["org_connect_error"] = _auth_form_error(error)
+        return redirect(_with_message(portal_path, "connect_error"))
+
+
+def organization_application_portal(request, application_id, token):
+    status_message = request.GET.get("msg")
+    error_message = None
+    draft_message = ""
+    draft_title = ""
+    draft_instructions = ""
+    draft_amount = ""
+    portal_path = _organization_application_portal_path(application_id, token)
+
+    try:
+        session_connect_error = request.session.pop("org_connect_error", "")
+        if session_connect_error:
+            error_message = session_connect_error
+
+        if str(request.GET.get("connect") or "").strip().lower() == "return":
+            try:
+                api_post(
+                    f"/api/v1/applications/{application_id}/org/{token}/connect/sync",
+                    {},
+                    include_dev_auth=False,
+                )
+                status_message = status_message or "connect_updated"
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
+                error_message = _auth_form_error(error)
+
+        if request.method == "POST":
+            action = (request.POST.get("action") or "").strip().lower()
+            if action == "message":
+                draft_message = (request.POST.get("body") or "").strip()
+                try:
+                    api_post(
+                        f"/api/v1/applications/{application_id}/org/{token}/messages",
+                        {"body": draft_message},
+                        include_dev_auth=False,
+                    )
+                    return redirect(
+                        f"/applications/respond/{application_id}/{token}/?msg=message_sent"
+                    )
+                except WooferAPIError as error:
+                    if error.status_code >= 500:
+                        return _render_api_error(request, error)
+                    error_message = _auth_form_error(error)
+            elif action == "review":
+                status_value = (request.POST.get("status") or "").strip().upper()
+                try:
+                    api_post(
+                        f"/api/v1/applications/{application_id}/org/{token}/review",
+                        {"status": status_value},
+                        include_dev_auth=False,
+                    )
+                    return redirect(
+                        f"/applications/respond/{application_id}/{token}/?msg=review_saved"
+                    )
+                except WooferAPIError as error:
+                    if error.status_code >= 500:
+                        return _render_api_error(request, error)
+                    error_message = _auth_form_error(error)
+            elif action == "payment_request":
+                draft_title = (request.POST.get("title") or "").strip()
+                draft_instructions = (request.POST.get("instructions") or "").strip()
+                draft_amount = (request.POST.get("amount") or "").strip()
+                try:
+                    amount_cents = _parse_amount_to_cents(draft_amount)
+                    api_post(
+                        f"/api/v1/applications/{application_id}/org/{token}/payment-requests",
+                        {
+                            "title": draft_title,
+                            "instructions": draft_instructions,
+                            "adoption_fee_cents": amount_cents,
+                            "currency": "usd",
+                        },
+                        include_dev_auth=False,
+                    )
+                    return redirect(
+                        f"/applications/respond/{application_id}/{token}/?msg=payment_requested"
+                    )
+                except ValueError as error:
+                    error_message = str(error)
+                except WooferAPIError as error:
+                    if error.status_code >= 500:
+                        return _render_api_error(request, error)
+                    error_message = _auth_form_error(error)
+
+        api_result = api_get(
+            f"/api/v1/applications/{application_id}/org/{token}",
+            include_dev_auth=False,
+        )
+        application = (api_result or {}).get("data") or {}
+        return render(
+            request,
+            "application_org_portal.html",
+            {
+                "application": application,
+                "msg": status_message,
+                "error_message": error_message,
+                "draft_message": draft_message,
+                "draft_title": draft_title,
+                "draft_instructions": draft_instructions,
+                "draft_amount": draft_amount,
+                "connect_redirect_path": f"{portal_path}payouts/connect/",
             },
         )
     except WooferAPIError as e:

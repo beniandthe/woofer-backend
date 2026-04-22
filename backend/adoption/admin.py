@@ -5,6 +5,7 @@ from .models import (
     Application,
     Interest,
     Organization,
+    OrganizationMembership,
     Pet,
     PetAIEnrichment,
     RiskClassification,
@@ -41,6 +42,13 @@ class OrganizationAdmin(admin.ModelAdmin):
     list_display = ("name", "source", "source_org_id", "location", "is_active")
     search_fields = ("name", "source_org_id", "contact_email")
     list_filter = ("source", "is_active")
+
+
+@admin.register(OrganizationMembership)
+class OrganizationMembershipAdmin(admin.ModelAdmin):
+    list_display = ("organization", "user", "role", "status", "verified_at", "created_at")
+    search_fields = ("organization__name", "user__email", "user__username")
+    list_filter = ("role", "status")
 
 
 @admin.register(Pet)

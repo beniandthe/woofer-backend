@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Organization sign in{% endblock %}
+
+{% block content %}
+<section class="auth-shell auth-shell--centered">
+    <div class="auth-shell__intro">
+        <p class="eyebrow auth-shell__eyebrow">Organization app</p>
+        <h1 class="page-title auth-shell__title">Sign in to Woofer for organizations</h1>
+        <p class="page-subtitle auth-shell__subtitle">Open your rescue workspace, review applicants, and keep payout setup inside Woofer.</p>
+    </div>
+
+    <form method="post" class="auth-form" data-allow-app-intro="1">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_target }}" />
+
+        {% if error_message %}
+        <div class="notice notice--error">{{ error_message }}</div>
+        {% endif %}
+
+        <label class="field">
+            <span>Work email</span>
+            <input type="email" name="email" value="{{ email }}" autocomplete="email" required />
+        </label>
+
+        <label class="field">
+            <span>Password</span>
+            <input type="password" name="password" autocomplete="current-password" required />
+        </label>
+
+        <div class="auth-form__actions">
+            <button type="submit">Open organization workspace</button>
+        </div>
+    </form>
+
+    <p class="auth-shell__linkline"><a href="/org/signup/">Create organization account</a></p>
+    <div class="auth-shell__split">
+        <p class="auth-shell__meta">Looking for the adopter app instead?</p>
+        <p class="auth-shell__orglink"><a href="/login/">Adopter sign in</a></p>
+    </div>
+</section>
+{% endblock %}

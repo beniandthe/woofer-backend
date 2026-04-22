@@ -157,8 +157,11 @@ class LandingAndAuthViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Sign in to Woofer")
-        self.assertContains(response, "Create account")
+        self.assertContains(response, "Adopter app")
+        self.assertContains(response, "Create adopter account")
         self.assertContains(response, "Sign in")
+        self.assertContains(response, 'href="/org/"')
+        self.assertContains(response, "Organization access")
         self.assertContains(response, "landing-intro")
         self.assertContains(response, "landing_intro.js")
         self.assertContains(response, "landing-shell")
@@ -169,6 +172,47 @@ class LandingAndAuthViewTests(TestCase):
         self.assertNotContains(response, "Sign in to keep your Woofer progress close.")
         self.assertNotContains(response, 'aria-label="Primary"')
         self.assertNotContains(response, "Applications")
+
+    def test_org_access_page_reserves_separate_org_entry_lane(self):
+        response = self.client.get("/org/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Organization app")
+        self.assertContains(response, "Woofer for rescues and shelters")
+        self.assertContains(response, "Create organization account")
+        self.assertContains(response, "Organization sign in")
+        self.assertContains(response, "hello@woofer.app")
+        self.assertContains(response, 'href="/"')
+
+    def test_org_login_page_renders_org_workspace_entry(self):
+        response = self.client.get("/org/login/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Sign in to Woofer for organizations")
+        self.assertContains(response, "Work email")
+        self.assertContains(response, "Organization sign in")
+        self.assertContains(response, 'href="/login/"')
+
+    def test_org_signup_page_renders_org_workspace_setup(self):
+        response = self.client.get("/org/signup/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Create your organization account")
+        self.assertContains(response, "Organization name")
+        self.assertContains(response, "Website")
+        self.assertContains(response, "Create organization account")
+
+    def test_landing_redirects_authenticated_org_session_to_org_app(self):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {"email": "ops@rescue.org", "first_name": "Ops"}
+        session["woofer_backend_surface"] = "org"
+        session.save()
+
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/org/app/")
 
     def test_privacy_page_renders(self):
         response = self.client.get("/privacy/")
@@ -245,11 +289,120 @@ class LandingAndAuthViewTests(TestCase):
             password="secretpass123",
         )
 
+    @patch("app.views.api_org_login")
+    def test_org_login_posts_and_redirects_to_org_app(self, mock_api_org_login):
+        response = self.client.post(
+            "/org/login/",
+            {
+                "email": "ops@rescue.org",
+                "password": "secretpass123",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/org/app/")
+        mock_api_org_login.assert_called_once()
+
+    @patch("app.views.api_org_signup")
+    def test_org_signup_posts_and_redirects_to_org_app(self, mock_api_org_signup):
+        response = self.client.post(
+            "/org/signup/",
+            {
+                "first_name": "Ops",
+                "last_name": "Lead",
+                "email": "ops@rescue.org",
+                "password": "secretpass123",
+                "organization_name": "Harbor Rescue",
+                "website_url": "https://harbor.example",
+                "location": "Long Beach, CA",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/org/app/")
+        mock_api_org_signup.assert_called_once_with(
+            ANY,
+            first_name="Ops",
+            last_name="Lead",
+            email="ops@rescue.org",
+            password="secretpass123",
+            organization_name="Harbor Rescue",
+            website_url="https://harbor.example",
+            location="Long Beach, CA",
+        )
+
     def test_account_setup_redirects_to_login_without_session(self):
         response = self.client.get("/account/setup/")
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response["Location"], "/login/?next=%2Faccount%2Fsetup%2F")
+
+    def test_org_dashboard_redirects_to_org_login_without_session(self):
+        response = self.client.get("/org/app/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/org/login/?next=%2Forg%2Fapp%2F")
+
+    @patch("app.views.api_get")
+    def test_org_dashboard_renders_workspace_summary(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "ops@rescue.org",
+            "first_name": "Ops",
+            "last_name": "Lead",
+        }
+        session["woofer_backend_surface"] = "org"
+        session.save()
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "organization": {
+                    "name": "Harbor Rescue",
+                    "contact_email": "ops@rescue.org",
+                    "location": "Long Beach, CA",
+                    "website_url": "https://harbor.example",
+                    "source": "WOOFER_ORG",
+                },
+                "membership": {
+                    "status": "PENDING",
+                    "approval_note": "Woofer is reviewing this organization before full org-side access goes live.",
+                    "verified_at": None,
+                },
+                "counts": {
+                    "active_pets": 4,
+                    "applications": 2,
+                    "applicant_messages": 1,
+                    "open_payment_requests": 0,
+                },
+                "payouts": {
+                    "status": "NOT_STARTED",
+                    "label": "Not started",
+                    "summary": "Set up Woofer payouts so adoption payments can stay inside this application thread.",
+                    "ready_for_payments": False,
+                    "requirements": [],
+                },
+                "recent_applications": [
+                    {
+                        "application_id": str(uuid.uuid4()),
+                        "pet_name": "Riley",
+                        "applicant_name": "Amy Rivera",
+                        "review_status": "NEW",
+                        "created_at": "2026-04-22T10:00:00Z",
+                    }
+                ],
+            },
+        }
+
+        response = self.client.get("/org/app/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Harbor Rescue")
+        self.assertContains(response, "Organization workspace")
+        self.assertContains(response, "Workspace status")
+        self.assertContains(response, "Woofer payouts")
+        self.assertContains(response, "Recent applicants")
+        mock_api_get.assert_called_once_with("/api/v1/org/dashboard", request=ANY)
 
     @patch("app.views.api_get")
     def test_account_setup_get_renders_centered_profile_step(self, mock_api_get):
@@ -2288,3 +2441,250 @@ class PetDetailViewTests(TestCase):
         self.assertContains(response, "This pet isn't available in Woofer right now.")
         self.assertContains(response, "Open likes")
         self.assertNotContains(response, "Pet not found.")
+
+
+class ApplicationHubViewTests(TestCase):
+    @patch("app.views.api_get")
+    def test_applications_page_links_to_application_hub(self, mock_api_get):
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "items": [
+                    {
+                        "application_id": str(uuid.uuid4()),
+                        "pet_id": str(uuid.uuid4()),
+                        "pet_name": "Riley",
+                        "organization_name": "Paws Rescue",
+                        "organization_location": "Los Angeles, CA",
+                        "organization_contact_email": "hello@example.org",
+                        "email_status": "SENT",
+                        "created_at": "2026-04-20T09:00:00Z",
+                        "apply_url": "",
+                        "apply_hint": "",
+                        "applicant_message": "I'd love to meet Riley.",
+                        "adoption": {"fee": "$250", "requirements": ["yard"]},
+                        "journey": {
+                            "label": "Waiting on rescue review",
+                            "tone": "waiting",
+                            "summary": "Your request is on file with Paws Rescue. Woofer will keep the next steps here.",
+                            "checklist": [],
+                            "primary_action": None,
+                        },
+                        "organization_review": {"label": "New"},
+                    }
+                ]
+            },
+        }
+
+        response = self.client.get("/applications/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Open application hub")
+
+    @patch("app.views.api_get")
+    def test_application_detail_renders_messages_and_payment_request(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        application_id = str(uuid.uuid4())
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "application_id": application_id,
+                "pet_id": str(uuid.uuid4()),
+                "pet_name": "Riley",
+                "organization_name": "Paws Rescue",
+                "organization_location": "Los Angeles, CA",
+                "organization_contact_email": "hello@example.org",
+                "email_status": "SENT",
+                "created_at": "2026-04-20T09:00:00Z",
+                "journey": {
+                    "label": "Payment requested in Woofer",
+                    "tone": "action_required",
+                    "summary": "Paws Rescue sent a payment request through Woofer.",
+                    "checklist": [],
+                },
+                "organization_review": {"label": "Under Review"},
+                "applicant_message": "I'd love to meet Riley.",
+                "adoption": {"fee": "$250", "requirements": ["yard"]},
+                "messages": [
+                    {
+                        "message_id": str(uuid.uuid4()),
+                        "sender_type": "SYSTEM",
+                        "sender_label": "Woofer",
+                        "kind": "STATUS_UPDATE",
+                        "body": "Woofer sent your application.",
+                        "created_at": "2026-04-20T09:00:00Z",
+                    },
+                    {
+                        "message_id": str(uuid.uuid4()),
+                        "sender_type": "ORGANIZATION",
+                        "sender_label": "Paws Rescue",
+                        "kind": "NOTE",
+                        "body": "We're excited to keep moving.",
+                        "created_at": "2026-04-20T10:00:00Z",
+                    },
+                ],
+                "payment_requests": [
+                    {
+                        "payment_request_id": str(uuid.uuid4()),
+                        "title": "Adoption payment",
+                        "instructions": "This covers Riley's adoption fee.",
+                        "requested_by_label": "Paws Rescue",
+                        "status": "OPEN",
+                        "adoption_fee_display": "USD $250.00",
+                        "woofer_fee_display": "USD $12.50",
+                        "total_display": "USD $262.50",
+                        "checkout_ready": True,
+                    }
+                ],
+            },
+        }
+
+        response = self.client.get(f"/applications/{application_id}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Application hub")
+        self.assertContains(response, "We&#x27;re excited to keep moving.")
+        self.assertContains(response, "Pay through Woofer")
+        self.assertContains(response, "USD $262.50")
+
+    @patch("app.views.api_get")
+    def test_org_application_portal_renders(self, mock_api_get):
+        application_id = str(uuid.uuid4())
+        token = "secure-token"
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "application_id": application_id,
+                "pet_name": "Riley",
+                "organization_review": {"label": "New"},
+                "organization_payouts": {
+                    "status": "ACTION_REQUIRED",
+                    "label": "More payout details needed",
+                    "summary": "Stripe still needs a few details before Woofer can route adoption payments to this rescue.",
+                    "cta_label": "Update payout details",
+                    "ready_for_payments": False,
+                    "payment_requests_enabled": False,
+                    "connected_account_id": "acct_connected_123",
+                    "requirements": [
+                        "Stripe still needs more information before rescue payouts can go live."
+                    ],
+                },
+                "created_at": "2026-04-20T09:00:00Z",
+                "email_status": "SENT",
+                "applicant_message": "I'd love to meet Riley.",
+                "messages": [],
+                "handoff": {
+                    "adopter": {
+                        "first_name": "Amy",
+                        "last_name": "Rivera",
+                        "email": "amy@example.com",
+                        "verification": {
+                            "application_ready": True,
+                            "woofer_verified": True,
+                        },
+                    }
+                },
+            },
+        }
+
+        response = self.client.get(f"/applications/respond/{application_id}/{token}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Woofer organization hub")
+        self.assertContains(response, "Message the adopter in Woofer")
+        self.assertContains(response, "Woofer payouts")
+        self.assertContains(response, "Update payout details")
+        self.assertContains(response, "Payment requests stay locked until Woofer payouts are ready.")
+        self.assertNotContains(response, "Send payment request")
+
+    @patch("app.views.api_post")
+    def test_org_connect_redirect_opens_stripe_onboarding(self, mock_api_post):
+        application_id = str(uuid.uuid4())
+        token = "secure-token"
+        mock_api_post.return_value = {
+            "ok": True,
+            "data": {
+                "onboarding_url": "https://connect.stripe.com/setup/test",
+            },
+        }
+
+        response = self.client.get(
+            f"/applications/respond/{application_id}/{token}/payouts/connect/"
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"],
+            "https://connect.stripe.com/setup/test",
+        )
+        mock_api_post.assert_called_once_with(
+            f"/api/v1/applications/{application_id}/org/{token}/connect/onboarding",
+            {},
+            include_dev_auth=False,
+        )
+
+    @patch("app.views.api_get")
+    @patch("app.views.api_post")
+    def test_org_application_portal_syncs_payout_state_on_return(self, mock_api_post, mock_api_get):
+        application_id = str(uuid.uuid4())
+        token = "secure-token"
+        mock_api_post.return_value = {
+            "ok": True,
+            "data": {
+                "status": "READY",
+                "ready_for_payments": True,
+            },
+        }
+        mock_api_get.return_value = {
+            "ok": True,
+            "data": {
+                "application_id": application_id,
+                "pet_name": "Riley",
+                "organization_review": {"label": "Under review"},
+                "organization_payouts": {
+                    "status": "READY",
+                    "label": "Woofer payouts ready",
+                    "summary": "Woofer can now collect adoption payments and route the rescue share through Stripe.",
+                    "cta_label": "Update payout details",
+                    "ready_for_payments": True,
+                    "payment_requests_enabled": True,
+                    "connected_account_id": "acct_connected_123",
+                    "requirements": [],
+                },
+                "created_at": "2026-04-20T09:00:00Z",
+                "email_status": "SENT",
+                "applicant_message": "I'd love to meet Riley.",
+                "messages": [],
+                "handoff": {
+                    "adopter": {
+                        "first_name": "Amy",
+                        "last_name": "Rivera",
+                        "email": "amy@example.com",
+                        "verification": {
+                            "application_ready": True,
+                            "woofer_verified": True,
+                        },
+                    }
+                },
+            },
+        }
+
+        response = self.client.get(
+            f"/applications/respond/{application_id}/{token}/?connect=return"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Stripe payout setup was refreshed in Woofer.")
+        self.assertContains(response, "Send payment request")
+        mock_api_post.assert_called_once_with(
+            f"/api/v1/applications/{application_id}/org/{token}/connect/sync",
+            {},
+            include_dev_auth=False,
+        )

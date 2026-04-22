@@ -7,6 +7,9 @@ from rest_framework.exceptions import ValidationError
 import stripe
 
 from adoption.services.stripe_identity_service import StripeIdentityService
+from adoption.services.application_payment_request_service import (
+    ApplicationPaymentRequestService,
+)
 from adoption.services.woofer_payment_service import WooferPaymentService
 
 
@@ -59,6 +62,10 @@ class StripeWebhookService:
             "checkout.session.expired",
         }:
             WooferPaymentService.sync_checkout_session(payload, event_type=event_type)
+            ApplicationPaymentRequestService.sync_checkout_session(
+                payload,
+                event_type=event_type,
+            )
             handled = True
 
         return {

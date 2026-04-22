@@ -3,12 +3,68 @@ from adoption.models import Application
 
 class ApplicationJourneyService:
     @staticmethod
+    def _open_payment_request(application: Application):
+        prefetched = getattr(application, "_prefetched_objects_cache", {}) or {}
+        cached_requests = prefetched.get("payment_requests")
+        if cached_requests is not None:
+            active_statuses = {
+                application.payment_requests.model.Status.OPEN,
+                application.payment_requests.model.Status.FAILED,
+            }
+            candidates = [
+                item
+                for item in cached_requests
+                if item.status in active_statuses
+            ]
+            candidates.sort(key=lambda item: item.created_at, reverse=True)
+            return candidates[0] if candidates else None
+
+        return (
+            application.payment_requests.filter(
+                status__in=[
+                    application.payment_requests.model.Status.OPEN,
+                    application.payment_requests.model.Status.FAILED,
+                ]
+            )
+            .order_by("-created_at")
+            .first()
+        )
+
+    @staticmethod
     def build(application: Application) -> dict:
         pet = application.pet
         organization = application.organization
         apply_url = getattr(pet, "apply_url", "") or ""
         apply_hint = getattr(pet, "apply_hint", "") or ""
         organization_name = organization.name or "the rescue"
+        open_payment_request = ApplicationJourneyService._open_payment_request(application)
+
+        if open_payment_request is not None:
+            total = open_payment_request.total_cents / 100
+            currency = (open_payment_request.currency or "usd").upper()
+            return {
+                "stage": "PAYMENT_REQUESTED",
+                "tone": "action_required",
+                "label": "Payment requested in Woofer",
+                "summary": (
+                    f"{organization_name} sent a payment request through Woofer for "
+                    f"{currency} ${total:,.2f}. Open the application hub to review the note and pay securely."
+                ),
+                "primary_action": None,
+                "checklist": [
+                    {
+                        "title": "Open the application hub",
+                        "body": "Review the organization's message and the payment breakdown inside Woofer.",
+                    },
+                    {
+                        "title": "Pay securely through Woofer",
+                        "body": "Woofer routes the adoption amount to the organization and keeps its service fee separate.",
+                    },
+                ],
+                "supporting_message": (
+                    "Keeping payment requests in Woofer helps the rescue process stay traceable instead of splitting across email."
+                ),
+            }
 
         if application.email_status == Application.EmailStatus.FAILED:
             return {
@@ -73,8 +129,8 @@ class ApplicationJourneyService:
                         ),
                     },
                     {
-                        "title": "Watch for follow-up questions",
-                        "body": "Keep an eye on your email and voicemail in case the rescue reaches out quickly.",
+                        "title": "Watch for Woofer updates",
+                        "body": "If the rescue continues in Woofer, new notes and requests will stay attached to this application.",
                     },
                     {
                         "title": "Keep thoughtful backups active",
@@ -92,13 +148,13 @@ class ApplicationJourneyService:
             "label": "Waiting on rescue review",
             "summary": (
                 f"Your request is on file with {organization_name}. If they want to move forward, "
-                "they will reach out directly."
+                "Woofer will keep the next steps here."
             ),
             "primary_action": None,
             "checklist": [
                 {
-                    "title": "Watch for outreach",
-                    "body": "Check email and voicemail for next steps from the rescue.",
+                    "title": "Watch for Woofer updates",
+                    "body": "Rescue status changes, notes, and payment requests can now stay attached to this application in Woofer.",
                 },
                 {
                     "title": "Revisit the pet's details",

@@ -28,7 +28,7 @@
     <div class="app-shell-frame">
         <header class="app-shell__topbar">
             <div class="app-shell__inner topbar-row">
-                <a class="brand" href="{% if woofer_shell == 'app' %}/app/{% else %}/{% endif %}" aria-label="Woofer home">
+                <a class="brand" href="{% if woofer_shell == 'org' %}/org/app/{% elif woofer_shell == 'app' %}/app/{% else %}/{% endif %}" aria-label="Woofer home">
                     <span class="brand__stack">
                         <img class="brand__logo" src="{% static 'woofer-logo-exact.png' %}" alt="Woofer" />
                         <span class="brand__status">Current design implementation (beta) · v1.1 next</span>
@@ -36,7 +36,10 @@
                 </a>
                 {% if woofer_shell != "public" %}
                 <nav class="topnav" aria-label="Primary">
-                    {% if woofer_shell != "public" %}
+                    {% if woofer_shell == "org" %}
+                        <a class="nav-link {% if request.path|starts_with:'/org/app/' %}is-active{% endif %}" href="/org/app/">Org home</a>
+                        <span class="topnav__meta">Organization workspace</span>
+                    {% else %}
                         <a class="nav-link {% if request.path|starts_with:'/app/' or request.path|starts_with:'/pets/' %}is-active{% endif %}" href="/app/">Home</a>
                         <a class="nav-link {% if request.path|starts_with:'/likes/' or request.path|starts_with:'/shortlist/' or request.path|starts_with:'/compare/' or request.path|starts_with:'/interests/' %}is-active{% endif %}" href="/likes/">Likes</a>
                         <a class="nav-link {% if request.path|starts_with:'/applications/' %}is-active{% endif %}" href="/applications/">Applications</a>
@@ -46,17 +49,17 @@
                         <a class="nav-link {% if request.path|starts_with:'/stories/' %}is-active{% endif %}" href="/stories/">Stories</a>
                         <a class="nav-link {% if request.path|starts_with:'/community/' %}is-active{% endif %}" href="/community/">Community</a>
                         <a class="nav-link nav-link--account {% if request.path|starts_with:'/account/' %}is-active{% endif %}" href="/account/">Account</a>
+                    {% endif %}
 
-                        {% if woofer_is_authenticated %}
-                        <form method="post" action="/logout/" class="topnav__form">
-                            {% csrf_token %}
-                            <button type="submit" class="nav-button">Sign out</button>
-                        </form>
-                        {% elif woofer_preview_mode %}
-                        <span class="topnav__meta">Local preview</span>
-                        {% else %}
-                        <a class="nav-link" href="/login/">Sign in</a>
-                        {% endif %}
+                    {% if woofer_is_authenticated %}
+                    <form method="post" action="/logout/" class="topnav__form">
+                        {% csrf_token %}
+                        <button type="submit" class="nav-button">Sign out</button>
+                    </form>
+                    {% elif woofer_preview_mode %}
+                    <span class="topnav__meta">Local preview</span>
+                    {% else %}
+                    <a class="nav-link" href="/login/">Sign in</a>
                     {% endif %}
                 </nav>
                 {% endif %}

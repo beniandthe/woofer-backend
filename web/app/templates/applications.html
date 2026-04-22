@@ -49,8 +49,9 @@
                     {% endif %}
 
                     <div class="actions">
+                        <a class="button" href="/applications/{{ app.application_id }}/">Open application hub</a>
                         {% if app.journey.primary_action %}
-                        <a class="button" href="{{ app.journey.primary_action.href }}" {% if app.journey.primary_action.external %}target="_blank" rel="noopener"{% endif %}>
+                        <a class="button secondary" href="{{ app.journey.primary_action.href }}" {% if app.journey.primary_action.external %}target="_blank" rel="noopener"{% endif %}>
                             {{ app.journey.primary_action.label }}
                         </a>
                         {% endif %}

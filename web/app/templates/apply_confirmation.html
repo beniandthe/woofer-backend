@@ -38,7 +38,11 @@
                     {{ journey.primary_action.label }}
                 </a>
                 {% endif %}
+                {% if application_id %}
+                <a class="button secondary" href="/applications/{{ application_id }}/">Open application hub</a>
+                {% else %}
                 <a class="button secondary" href="/applications/">Open application tracker</a>
+                {% endif %}
             <a class="button secondary" href="/app/">Keep exploring</a>
             </div>
         </section>

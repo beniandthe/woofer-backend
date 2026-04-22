@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - Create organization account{% endblock %}
+
+{% block content %}
+<section class="auth-shell auth-shell--wide auth-shell--centered">
+    <div class="auth-shell__intro">
+        <p class="eyebrow auth-shell__eyebrow">Organization app</p>
+        <h1 class="page-title auth-shell__title">Create your organization account</h1>
+        <p class="page-subtitle auth-shell__subtitle">Start the Woofer rescue workspace with your team lead details and the basics about the organization.</p>
+    </div>
+
+    <form method="post" class="auth-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_target }}" />
+
+        {% if error_message %}
+        <div class="notice notice--error">{{ error_message }}</div>
+        {% endif %}
+
+        <div class="field-grid">
+            <label class="field">
+                <span>First name</span>
+                <input type="text" name="first_name" value="{{ first_name }}" autocomplete="given-name" required />
+            </label>
+
+            <label class="field">
+                <span>Last name</span>
+                <input type="text" name="last_name" value="{{ last_name }}" autocomplete="family-name" required />
+            </label>
+
+            <label class="field field-grid__wide">
+                <span>Work email</span>
+                <input type="email" name="email" value="{{ email }}" autocomplete="email" required />
+            </label>
+
+            <label class="field field-grid__wide">
+                <span>Organization name</span>
+                <input type="text" name="organization_name" value="{{ organization_name }}" required />
+            </label>
+
+            <label class="field">
+                <span>Website</span>
+                <input type="url" name="website_url" value="{{ website_url }}" placeholder="https://example.org" />
+            </label>
+
+            <label class="field">
+                <span>City / region</span>
+                <input type="text" name="location" value="{{ location }}" placeholder="Los Angeles, CA" />
+            </label>
+
+            <label class="field field-grid__wide">
+                <span>Password</span>
+                <input type="password" name="password" autocomplete="new-password" minlength="8" required />
+            </label>
+        </div>
+
+        <div class="auth-form__actions">
+            <button type="submit">Create organization account</button>
+        </div>
+    </form>
+
+    <p class="auth-shell__linkline"><a href="/org/login/">Organization sign in</a></p>
+    <div class="auth-shell__split">
+        <p class="auth-shell__meta">Looking for the adopter app instead?</p>
+        <p class="auth-shell__orglink"><a href="/signup/">Create adopter account</a></p>
+    </div>
+</section>
+{% endblock %}
