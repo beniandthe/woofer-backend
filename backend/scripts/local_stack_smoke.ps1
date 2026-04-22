@@ -200,8 +200,8 @@ if ($webApplyPage.status -ne 200) {
     throw "Web apply page returned HTTP $($webApplyPage.status)"
 }
 if (
-    $webApplyPage.body -notmatch "Unlock applications" `
-    -or $webApplyPage.body -notmatch "Finish verification"
+    $webApplyPage.body -notmatch "application-ready profile" `
+    -or $webApplyPage.body -notmatch "Finish application-ready profile"
 ) {
     throw "Web apply page did not render the expected verification gate"
 }

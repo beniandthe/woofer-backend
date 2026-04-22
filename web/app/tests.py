@@ -16,6 +16,14 @@ def _build_profile(*, zip_code="98101", open_to_foster=False):
             "has_kids": False,
             "has_dogs": True,
             "has_cats": False,
+            "display_name": "",
+            "profile_headline": "",
+            "bio": "",
+            "hometown_label": "",
+            "has_fenced_yard": False,
+            "past_pets_summary": "",
+            "primary_caregiver_name": "",
+            "secondary_caregiver_name": "",
             "phone_number": "",
             "address_line_1": "",
             "address_line_2": "",
@@ -278,6 +286,98 @@ class LandingAndAuthViewTests(TestCase):
         self.assertContains(response, "Children in the home")
         self.assertNotContains(response, 'aria-label="Primary"')
         mock_api_get.assert_called_once_with("/api/v1/profile", request=ANY)
+
+
+class VerifiedHubGateViewTests(TestCase):
+    def test_community_redirects_to_login_without_session(self):
+        response = self.client.get("/community/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"],
+            "/login/?next=%2Fcommunity%2F",
+        )
+
+    def test_stories_stays_public_without_session(self):
+        response = self.client.get("/stories/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Real journeys from overlooked pets to loved companions.")
+
+    @patch("app.views.api_get")
+    def test_community_shows_gate_for_unverified_users(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        mock_api_get.return_value = _build_profile()
+
+        response = self.client.get("/community/")
+
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(
+            response,
+            "Community opens with Woofer Verified",
+            status_code=403,
+        )
+        self.assertContains(
+            response,
+            "Free applications stay separate.",
+            status_code=403,
+        )
+        self.assertContains(
+            response,
+            'href="/account/verification/"',
+            status_code=403,
+        )
+        self.assertContains(response, 'href="/profile/"', status_code=403)
+
+    @patch("app.views.api_get")
+    def test_stories_stays_open_for_unverified_signed_in_users(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        mock_api_get.return_value = _build_profile()
+
+        response = self.client.get("/stories/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Real journeys from overlooked pets to loved companions.")
+
+    @patch("app.views.api_get")
+    def test_verified_hubs_render_for_verified_users(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session["woofer_backend_account"] = {
+            "email": "amy@example.com",
+            "first_name": "Amy",
+            "last_name": "Rivera",
+        }
+        session.save()
+        verified_profile = _build_profile()
+        verified_profile["data"]["id_verification_status"] = "VERIFIED"
+        verified_profile["data"]["id_verification_verified_at"] = "2026-04-18T10:00:00Z"
+        mock_api_get.return_value = verified_profile
+
+        cases = (
+            ("/stories/", "Real journeys from overlooked pets to loved companions."),
+            ("/community/", "Curated questions and guidance for adopters, fosters, and rescue supporters."),
+        )
+        for path, page_copy in cases:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, page_copy)
+                self.assertNotContains(response, "opens with Woofer Verified")
 
     @patch("app.views.api_get")
     def test_account_page_get_renders_sections(self, mock_api_get):
@@ -829,6 +929,14 @@ class LandingAndAuthViewTests(TestCase):
                 "has_kids": True,
                 "has_dogs": True,
                 "has_cats": False,
+                "display_name": "",
+                "profile_headline": "",
+                "bio": "",
+                "hometown_label": "",
+                "has_fenced_yard": False,
+                "past_pets_summary": "",
+                "primary_caregiver_name": "",
+                "secondary_caregiver_name": "",
                 "work_schedule": "HYBRID",
                 "activity_level": "HIGH",
                 "experience_level": "EXPERIENCED",
@@ -1140,58 +1248,137 @@ class HomeViewTests(TestCase):
 
 class ProfileViewTests(TestCase):
     @patch("app.views.api_get")
-    def test_profile_get_renders_guided_match_form(self, mock_api_get):
-        mock_api_get.return_value = {
-            "ok": True,
-            "data": {
-                "home_type": "APARTMENT",
-                "has_kids": True,
-                "has_dogs": False,
-                "has_cats": True,
-                "activity_level": "LOW",
-                "experience_level": "NEW",
-                "home_postal_code": "60614",
-                "preferences": {
-                    "preferred_species": ["CAT"],
-                    "preferred_sizes": ["S"],
-                    "preferred_age_groups": ["ADULT", "SENIOR"],
-                    "max_distance_miles": 15,
-                    "open_to_foster": True,
+    def test_profile_get_renders_identity_profile_and_match_focus(self, mock_api_get):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session.save()
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                    "created_at": "2026-04-01T10:00:00Z",
                 },
             },
-        }
+            {
+                "ok": True,
+                "data": {
+                    "display_name": "Amy + Otis",
+                    "profile_headline": "Building a calm, dog-loving home in Los Angeles.",
+                    "bio": "I work from home, love senior dogs, and want a profile that feels warm and honest.",
+                    "hometown_label": "Los Angeles, CA",
+                    "home_type": "APARTMENT",
+                    "housing_status": "RENT",
+                    "has_kids": True,
+                    "has_dogs": False,
+                    "has_cats": True,
+                    "has_fenced_yard": False,
+                    "activity_level": "LOW",
+                    "experience_level": "NEW",
+                    "work_schedule": "REMOTE",
+                    "past_pets_summary": "Grew up with two rescue dogs and helped care for a senior beagle.",
+                    "primary_caregiver_name": "Amy",
+                    "secondary_caregiver_name": "Jordan",
+                    "home_postal_code": "60614",
+                    "application_ready": True,
+                    "verification_payment_status": "NONE",
+                    "id_verification_status": "NOT_STARTED",
+                    "preferences": {
+                        "preferred_species": ["CAT"],
+                        "preferred_sizes": ["S"],
+                        "preferred_age_groups": ["ADULT", "SENIOR"],
+                        "max_distance_miles": 15,
+                        "open_to_foster": True,
+                    },
+                },
+            },
+            {"ok": True, "data": {"items": [{}, {}]}},
+            {"ok": True, "data": {"items": [{}]}},
+        ]
 
         response = self.client.get("/profile/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Match Profile")
-        self.assertContains(response, "Cats")
-        self.assertContains(response, "Small")
+        self.assertContains(response, "Your profile")
+        self.assertContains(response, "Amy + Otis")
+        self.assertContains(response, "Building a calm, dog-loving home in Los Angeles.")
+        self.assertContains(response, "Los Angeles, CA")
+        self.assertContains(response, "Active likes")
+        self.assertContains(response, "Applications")
+        self.assertContains(response, "Grew up with two rescue dogs")
         self.assertContains(response, "Within 15 miles")
         self.assertContains(response, "Open to fostering")
+        self.assertContains(response, "Primary caregiver")
+        mock_api_get.assert_has_calls(
+            [
+                call("/api/v1/me", request=ANY),
+                call("/api/v1/profile", request=ANY),
+                call("/api/v1/interests", request=ANY),
+                call("/api/v1/applications", request=ANY),
+            ]
+        )
 
     @patch("app.views.api_put")
     @patch("app.views.api_get")
-    def test_profile_post_sends_structured_preferences(self, mock_api_get, mock_api_put):
-        mock_api_get.return_value = {
-            "ok": True,
-            "data": {
-                "home_type": "OTHER",
-                "has_kids": False,
-                "has_dogs": False,
-                "has_cats": False,
-                "activity_level": "MED",
-                "experience_level": "SOME",
-                "home_postal_code": "",
-                "preferences": {"hard_constraints": ["good with kids"]},
+    def test_profile_post_sends_identity_and_match_preferences(self, mock_api_get, mock_api_put):
+        session = self.client.session
+        session["woofer_backend_sessionid"] = "session-123"
+        session.save()
+        mock_api_get.side_effect = [
+            {
+                "ok": True,
+                "data": {
+                    "user_id": "1",
+                    "email": "amy@example.com",
+                    "first_name": "Amy",
+                    "last_name": "Rivera",
+                    "created_at": "2026-04-01T10:00:00Z",
+                },
             },
-        }
+            {
+                "ok": True,
+                "data": {
+                    "display_name": "",
+                    "profile_headline": "",
+                    "bio": "",
+                    "hometown_label": "",
+                    "home_type": "OTHER",
+                    "housing_status": "OTHER",
+                    "has_kids": False,
+                    "has_dogs": False,
+                    "has_cats": False,
+                    "has_fenced_yard": False,
+                    "past_pets_summary": "",
+                    "primary_caregiver_name": "",
+                    "secondary_caregiver_name": "",
+                    "activity_level": "MED",
+                    "experience_level": "SOME",
+                    "work_schedule": "OTHER",
+                    "home_postal_code": "",
+                    "preferences": {"hard_constraints": ["good with kids"]},
+                },
+            },
+        ]
 
         response = self.client.post(
             "/profile/",
             {
+                "display_name": "Amy + Otis",
+                "profile_headline": "A calm home for overlooked pets.",
+                "bio": "I work remotely and take adoption seriously.",
+                "hometown_label": "Los Angeles, CA",
                 "home_type": "HOUSE",
+                "housing_status": "OWN",
                 "has_kids": "on",
+                "has_dogs": "on",
+                "has_fenced_yard": "on",
+                "primary_caregiver_name": "Amy",
+                "secondary_caregiver_name": "Jordan",
+                "past_pets_summary": "Raised with rescue dogs.",
+                "work_schedule": "REMOTE",
                 "activity_level": "HIGH",
                 "experience_level": "EXPERIENCED",
                 "home_postal_code": "97209",
@@ -1209,11 +1396,19 @@ class ProfileViewTests(TestCase):
             "/api/v1/profile",
             {
                 "home_type": "HOUSE",
-                "housing_status": "OTHER",
+                "housing_status": "OWN",
                 "has_kids": True,
-                "has_dogs": False,
+                "has_dogs": True,
                 "has_cats": False,
-                "work_schedule": "OTHER",
+                "display_name": "Amy + Otis",
+                "profile_headline": "A calm home for overlooked pets.",
+                "bio": "I work remotely and take adoption seriously.",
+                "hometown_label": "Los Angeles, CA",
+                "has_fenced_yard": True,
+                "past_pets_summary": "Raised with rescue dogs.",
+                "primary_caregiver_name": "Amy",
+                "secondary_caregiver_name": "Jordan",
+                "work_schedule": "REMOTE",
                 "activity_level": "HIGH",
                 "experience_level": "EXPERIENCED",
                 "home_postal_code": "97209",

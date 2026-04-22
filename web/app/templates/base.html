@@ -40,7 +40,7 @@
                         <a class="nav-link {% if request.path|starts_with:'/app/' or request.path|starts_with:'/pets/' %}is-active{% endif %}" href="/app/">Home</a>
                         <a class="nav-link {% if request.path|starts_with:'/likes/' or request.path|starts_with:'/shortlist/' or request.path|starts_with:'/compare/' or request.path|starts_with:'/interests/' %}is-active{% endif %}" href="/likes/">Likes</a>
                         <a class="nav-link {% if request.path|starts_with:'/applications/' %}is-active{% endif %}" href="/applications/">Applications</a>
-                        <a class="nav-link {% if request.path|starts_with:'/profile/' %}is-active{% endif %}" href="/profile/">Match Profile</a>
+                        <a class="nav-link {% if request.path|starts_with:'/profile/' %}is-active{% endif %}" href="/profile/">Profile</a>
                         <a class="nav-link {% if request.path|starts_with:'/foster/' %}is-active{% endif %}" href="/foster/">Foster</a>
                         <a class="nav-link {% if request.path|starts_with:'/learn/' %}is-active{% endif %}" href="/learn/">Learn</a>
                         <a class="nav-link {% if request.path|starts_with:'/stories/' %}is-active{% endif %}" href="/stories/">Stories</a>

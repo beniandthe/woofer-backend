@@ -50,11 +50,20 @@ class ApplicationHandoffTests(TestCase):
         profile, _ = AdopterProfile.objects.get_or_create(user=self.user)
         profile.preferences = {"max_distance_miles": 50}
         profile.id_verification_status = AdopterProfile.VerificationStatus.VERIFIED
+        profile.id_verification_verified_at = timezone.now()
+        profile.display_name = "Amy + Otis"
+        profile.profile_headline = "A calm home for overlooked pets."
+        profile.bio = "Remote worker with a soft spot for shy dogs."
+        profile.hometown_label = "Los Angeles, CA"
         profile.phone_number = "206-555-0102"
         profile.address_line_1 = "123 Main St"
         profile.city = "Los Angeles"
         profile.state_region = "CA"
         profile.housing_status = AdopterProfile.HousingStatus.OWN
+        profile.has_fenced_yard = True
+        profile.primary_caregiver_name = "Amy"
+        profile.secondary_caregiver_name = "Jordan"
+        profile.past_pets_summary = "Raised with rescue dogs."
         profile.work_schedule = AdopterProfile.WorkSchedule.REMOTE
         if hasattr(profile, "home_postal_code"):
             profile.home_postal_code = "90012"
@@ -98,7 +107,14 @@ class ApplicationHandoffTests(TestCase):
         self.assertEqual(app.handoff_payload["organization"]["organization_id"], str(self.org.organization_id))
         self.assertEqual(app.handoff_payload["adopter"]["message"], "We have a fenced yard and flexible timing.")
         self.assertTrue(app.handoff_payload["adopter"]["verification"]["can_apply"])
+        self.assertIsInstance(
+            app.handoff_payload["adopter"]["verification"]["id_verification_verified_at"],
+            str,
+        )
         self.assertEqual(app.handoff_payload["adopter"]["profile_snapshot"]["address_line_1"], "123 Main St")
+        self.assertEqual(app.handoff_payload["adopter"]["profile_snapshot"]["display_name"], "Amy + Otis")
+        self.assertTrue(app.handoff_payload["adopter"]["profile_snapshot"]["has_fenced_yard"])
+        self.assertEqual(app.handoff_payload["adopter"]["profile_snapshot"]["primary_caregiver_name"], "Amy")
         self.assertEqual(app.handoff_payload["application"]["message"], "We have a fenced yard and flexible timing.")
         self.assertEqual(app.handoff_payload["pet"]["adoption"]["fee"], "$225")
         self.assertTrue(app.handoff_payload["pet"]["adoption"]["common_application_accepted"])

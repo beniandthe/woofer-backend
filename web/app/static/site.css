@@ -676,6 +676,78 @@ html.app-intro-done .landing-intro {
     align-items: start;
 }
 
+.profile-shell {
+    display: grid;
+    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+    gap: 32px;
+    align-items: start;
+}
+
+.profile-preview {
+    position: sticky;
+    top: 96px;
+    align-self: start;
+}
+
+.profile-form {
+    min-width: 0;
+}
+
+.profile-identity {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+    align-items: center;
+}
+
+.profile-avatar {
+    width: 72px;
+    height: 72px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, rgba(77, 199, 199, 0.22), rgba(30, 65, 108, 0.12));
+    color: var(--accent-deep);
+    font-family: var(--font-display);
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+}
+
+.profile-headline {
+    margin: 0;
+}
+
+.profile-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.profile-stat {
+    display: grid;
+    gap: 4px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+}
+
+.profile-stat__value {
+    color: var(--text);
+    font-family: var(--font-display);
+    font-size: 1.08rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+}
+
+.profile-stat__label {
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
 .account-sidebar {
     position: sticky;
     top: 96px;
@@ -2075,7 +2147,15 @@ hr.section-divider {
         grid-template-columns: 1fr;
     }
 
+    .profile-shell {
+        grid-template-columns: 1fr;
+    }
+
     .account-sidebar {
+        position: static;
+    }
+
+    .profile-preview {
         position: static;
     }
 

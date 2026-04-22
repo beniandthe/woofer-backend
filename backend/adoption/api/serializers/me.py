@@ -3,11 +3,12 @@ from accounts.models import User
 
 class MeSerializer(serializers.ModelSerializer):
     user_id = serializers.CharField(source="id", read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
 
     class Meta:
         model = User
-        fields = ["user_id", "username", "email", "first_name", "last_name", "auth_provider_id", "is_active"]
-        read_only_fields = ["user_id", "username", "auth_provider_id", "is_active"]
+        fields = ["user_id", "username", "email", "first_name", "last_name", "auth_provider_id", "is_active", "created_at"]
+        read_only_fields = ["user_id", "username", "auth_provider_id", "is_active", "created_at"]
 
     def validate_first_name(self, value):
         cleaned = (value or "").strip()

@@ -225,6 +225,14 @@ def _profile_payload(profile, *, preferences=None):
         "has_kids": bool(profile.get("has_kids")),
         "has_dogs": bool(profile.get("has_dogs")),
         "has_cats": bool(profile.get("has_cats")),
+        "display_name": (profile.get("display_name") or "").strip(),
+        "profile_headline": (profile.get("profile_headline") or "").strip(),
+        "bio": (profile.get("bio") or "").strip(),
+        "hometown_label": (profile.get("hometown_label") or "").strip(),
+        "has_fenced_yard": bool(profile.get("has_fenced_yard")),
+        "past_pets_summary": (profile.get("past_pets_summary") or "").strip(),
+        "primary_caregiver_name": (profile.get("primary_caregiver_name") or "").strip(),
+        "secondary_caregiver_name": (profile.get("secondary_caregiver_name") or "").strip(),
         "work_schedule": profile.get("work_schedule") or "OTHER",
         "activity_level": profile.get("activity_level") or "MED",
         "experience_level": profile.get("experience_level") or "SOME",
@@ -255,6 +263,7 @@ def _build_match_profile(profile):
 
     return {
         "chips": chips,
+        "summary_line": ", ".join(chips) if chips else "No specific match filters yet. Woofer is still showing a broad mix.",
         "is_personalized": bool(
             preferred_species or preferred_sizes or preferred_age_groups or max_distance or home_postal_code
         ),
@@ -264,6 +273,170 @@ def _build_match_profile(profile):
         "max_distance_miles": max_distance,
         "home_postal_code": home_postal_code,
         "open_to_foster": bool(preferences.get("open_to_foster")),
+    }
+
+
+def _choice_label(options, value, fallback=""):
+    labels = {option["value"]: option["label"] for option in options}
+    return labels.get(value, fallback)
+
+
+def _profile_display_name(account, profile):
+    display_name = str(profile.get("display_name") or "").strip()
+    if display_name:
+        return display_name
+
+    full_name = " ".join(
+        part.strip()
+        for part in [account.get("first_name") or "", account.get("last_name") or ""]
+        if part and part.strip()
+    )
+    if full_name:
+        return full_name
+
+    email = str(account.get("email") or "").strip()
+    if email:
+        return email.split("@", 1)[0].replace(".", " ").replace("_", " ").title()
+    return "Woofer parent"
+
+
+def _profile_initials(display_name):
+    tokens = [token for token in str(display_name or "").replace("-", " ").split() if token]
+    if len(tokens) >= 2:
+        return f"{tokens[0][0]}{tokens[1][0]}".upper()
+    if tokens:
+        return tokens[0][:2].upper()
+    return "WP"
+
+
+def _profile_joined_label(account):
+    raw_value = str(account.get("created_at") or "").strip()
+    if not raw_value:
+        return ""
+
+    parsed = parse_datetime(raw_value)
+    if parsed is None:
+        return ""
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+    return f"Joined {timezone.localtime(parsed).strftime('%b %Y')}"
+
+
+def _build_profile_preview_facts(profile):
+    facts = []
+    home_type_label = {
+        "APARTMENT": "Apartment home",
+        "HOUSE": "House home",
+        "OTHER": "Home setup shared privately",
+    }.get(str(profile.get("home_type") or "").upper(), "Home setup shared privately")
+    housing_status_label = _choice_label(HOUSING_STATUS_OPTIONS, profile.get("housing_status"), "")
+    work_schedule_label = _choice_label(WORK_SCHEDULE_OPTIONS, profile.get("work_schedule"), "")
+    activity_label = {
+        "LOW": "Lower-key daily rhythm",
+        "MED": "Balanced daily rhythm",
+        "HIGH": "Active daily rhythm",
+    }.get(str(profile.get("activity_level") or "").upper(), "")
+    experience_label = {
+        "NEW": "New to pet parenting",
+        "SOME": "Some pet experience",
+        "EXPERIENCED": "Experienced pet parent",
+    }.get(str(profile.get("experience_level") or "").upper(), "")
+
+    if housing_status_label:
+        facts.append(f"{home_type_label} · {housing_status_label}")
+    else:
+        facts.append(home_type_label)
+
+    household_bits = []
+    if profile.get("has_kids"):
+        household_bits.append("kids")
+    if profile.get("has_dogs"):
+        household_bits.append("dogs")
+    if profile.get("has_cats"):
+        household_bits.append("cats")
+    if household_bits:
+        facts.append(f"Household includes {', '.join(household_bits)}.")
+    else:
+        facts.append("No kids or resident pets listed yet.")
+
+    if profile.get("has_fenced_yard"):
+        facts.append("Fenced yard noted on the profile.")
+
+    if work_schedule_label or activity_label or experience_label:
+        cadence_bits = [bit for bit in [work_schedule_label, activity_label, experience_label] if bit]
+        facts.append(" · ".join(cadence_bits))
+
+    caregiver_bits = []
+    primary = str(profile.get("primary_caregiver_name") or "").strip()
+    secondary = str(profile.get("secondary_caregiver_name") or "").strip()
+    if primary:
+        caregiver_bits.append(f"Primary caregiver: {primary}")
+    if secondary:
+        caregiver_bits.append(f"Secondary caregiver: {secondary}")
+    if caregiver_bits:
+        facts.append(" · ".join(caregiver_bits))
+
+    past_pets = str(profile.get("past_pets_summary") or "").strip()
+    if past_pets:
+        facts.append(f"Past pets: {past_pets}")
+
+    return facts[:5]
+
+
+def _build_profile_summary(account, profile, *, liked_count, application_count):
+    display_name = _profile_display_name(account, profile)
+    headline = str(profile.get("profile_headline") or "").strip() or (
+        "Building a thoughtful adoption story for rescues now, and a future community presence later."
+    )
+    bio = str(profile.get("bio") or "").strip() or (
+        "This profile is still taking shape. Add a little personality here so rescues and future community threads feel more human from the start."
+    )
+    hometown_label = str(profile.get("hometown_label") or "").strip()
+    joined_label = _profile_joined_label(account)
+
+    meta_bits = [bit for bit in [hometown_label, joined_label] if bit]
+    if not meta_bits:
+        city = str(profile.get("city") or "").strip()
+        state_region = str(profile.get("state_region") or "").strip()
+        fallback_location = ", ".join(bit for bit in [city, state_region] if bit)
+        if fallback_location:
+            meta_bits.append(fallback_location)
+
+    return {
+        "display_name": display_name,
+        "initials": _profile_initials(display_name),
+        "headline": headline,
+        "bio": bio,
+        "meta_line": " · ".join(meta_bits),
+        "stats": [
+            {"label": "Active likes", "value": str(liked_count)},
+            {"label": "Applications", "value": str(application_count)},
+            {"label": "Application ready", "value": _application_ready_label(profile)},
+            {"label": "Woofer Verified", "value": _woofer_verified_summary_label(profile)},
+        ],
+    }
+
+
+def _build_profile_context(*, account, profile, liked_count, application_count, msg=None, error_message=None):
+    match_profile = _build_match_profile(profile)
+    return {
+        "account": account,
+        "profile": profile,
+        "profile_summary": _build_profile_summary(
+            account,
+            profile,
+            liked_count=liked_count,
+            application_count=application_count,
+        ),
+        "profile_preview_facts": _build_profile_preview_facts(profile),
+        "match_profile": match_profile,
+        "msg": msg,
+        "error_message": error_message,
+        "species_options": SPECIES_OPTIONS,
+        "size_options": SIZE_OPTIONS,
+        "age_options": AGE_OPTIONS,
+        "housing_status_options": HOUSING_STATUS_OPTIONS,
+        "work_schedule_options": WORK_SCHEDULE_OPTIONS,
     }
 
 
@@ -431,6 +604,11 @@ def _woofer_verified_summary_label(profile):
     return "Locked"
 
 
+def _woofer_verified(profile):
+    id_status = str(profile.get("id_verification_status") or "NOT_STARTED").upper()
+    return id_status == "VERIFIED"
+
+
 def _woofer_verified_active(profile):
     payment_status = str(profile.get("verification_payment_status") or "NONE").upper()
     id_status = str(profile.get("id_verification_status") or "NOT_STARTED").upper()
@@ -502,6 +680,67 @@ def _build_account_verification_overview(account, profile):
 
 def _absolute_url(request, path):
     return request.build_absolute_uri(path)
+
+
+def _build_verified_hub_gate_context(*, hub_name, profile):
+    verified_label = _woofer_verified_summary_label(profile)
+    if verified_label == "In Review":
+        copy = (
+            "Stripe Identity is still reviewing your verification. "
+            f"{hub_name} will open automatically as soon as Woofer Verified is complete."
+        )
+        cta_label = "Check verification status"
+    elif verified_label == "Ready to verify":
+        copy = (
+            "Your Woofer Verified payment is already unlocked. "
+            f"Finish Stripe Identity to join {hub_name.lower()} with a verified badge."
+        )
+        cta_label = "Finish Stripe Identity"
+    elif verified_label == "Payment Pending":
+        copy = (
+            "Woofer is still waiting on your payment confirmation. "
+            f"As soon as that lands, you can finish Stripe Identity and open {hub_name.lower()}."
+        )
+        cta_label = "Check Woofer Verified"
+    else:
+        copy = (
+            f"{hub_name} is reserved for Woofer Verified users so the social side of the app stays more accountable, "
+            "warmer, and easier to moderate. Your free application-ready profile still works without it."
+        )
+        cta_label = "Unlock Woofer Verified"
+
+    return {
+        "hub_name": hub_name,
+        "headline": f"{hub_name} opens with Woofer Verified",
+        "copy": copy,
+        "verified_status": verified_label,
+        "verified_meta": _format_status_timestamp(
+            profile.get("id_verification_verified_at"),
+            prefix="Verified on",
+        ),
+        "cta_label": cta_label,
+    }
+
+
+def _render_verified_hub(request, *, template_name, hub_name):
+    if not has_backend_session(request):
+        return redirect(_login_redirect_path(request))
+
+    try:
+        profile_result = api_get("/api/v1/profile", request=request)
+    except WooferAPIError as error:
+        return _render_api_error(request, error)
+
+    profile = profile_result.get("data", {}) or {}
+    if not _woofer_verified(profile):
+        return render(
+            request,
+            "verified_hub_gate.html",
+            _build_verified_hub_gate_context(hub_name=hub_name, profile=profile),
+            status=403,
+        )
+
+    return render(request, template_name)
 
 
 def _profile_readiness(account, profile):
@@ -1585,19 +1824,35 @@ def apply_pet(request, pet_id):
 
 
 def profile(request):
+    if not has_backend_session(request):
+        return redirect(_login_redirect_path(request))
+
     try:
+        account_result = api_get("/api/v1/me", request=request)
+        account_data = account_result.get("data", {}) or {}
+        current_profile_result = api_get("/api/v1/profile", request=request)
+        current_profile = current_profile_result.get("data", {}) or {}
+
         if request.method == "POST":
-            current_profile_result = api_get("/api/v1/profile", request=request)
-            current_profile = current_profile_result.get("data", {}) or {}
             preferences = _merge_match_preferences(current_profile.get("preferences", {}) or {}, request)
 
             payload = _profile_payload(
                 {
                     **current_profile,
+                    "display_name": (request.POST.get("display_name") or "").strip(),
+                    "profile_headline": (request.POST.get("profile_headline") or "").strip(),
+                    "bio": (request.POST.get("bio") or "").strip(),
+                    "hometown_label": (request.POST.get("hometown_label") or "").strip(),
                     "home_type": request.POST.get("home_type") or "OTHER",
+                    "housing_status": request.POST.get("housing_status") or "OTHER",
                     "has_kids": request.POST.get("has_kids") == "on",
                     "has_dogs": request.POST.get("has_dogs") == "on",
                     "has_cats": request.POST.get("has_cats") == "on",
+                    "has_fenced_yard": request.POST.get("has_fenced_yard") == "on",
+                    "primary_caregiver_name": (request.POST.get("primary_caregiver_name") or "").strip(),
+                    "secondary_caregiver_name": (request.POST.get("secondary_caregiver_name") or "").strip(),
+                    "past_pets_summary": (request.POST.get("past_pets_summary") or "").strip(),
+                    "work_schedule": request.POST.get("work_schedule") or "OTHER",
                     "activity_level": request.POST.get("activity_level") or "MED",
                     "experience_level": request.POST.get("experience_level") or "SOME",
                     "home_postal_code": (request.POST.get("home_postal_code") or "").strip(),
@@ -1605,24 +1860,39 @@ def profile(request):
                 preferences=preferences,
             )
 
-            api_put("/api/v1/profile", payload, request=request)
-            return redirect("/profile/?msg=saved")
+            try:
+                api_put("/api/v1/profile", payload, request=request)
+                return redirect("/profile/?msg=saved")
+            except WooferAPIError as error:
+                if error.status_code >= 500:
+                    return _render_api_error(request, error)
 
-        api_result = api_get("/api/v1/profile", request=request)
-        profile_data = api_result.get("data", {}) or {}
-        match_profile = _build_match_profile(profile_data)
+                interests_result = api_get("/api/v1/interests", request=request)
+                applications_result = api_get("/api/v1/applications", request=request)
+                context = _build_profile_context(
+                    account=account_data,
+                    profile=payload,
+                    liked_count=len(interests_result.get("data", {}).get("items", []) or []),
+                    application_count=len(applications_result.get("data", {}).get("items", []) or []),
+                    msg=request.GET.get("msg"),
+                    error_message=_auth_form_error(error),
+                )
+                return render(request, "profile.html", context, status=400)
+
+        interests_result = api_get("/api/v1/interests", request=request)
+        applications_result = api_get("/api/v1/applications", request=request)
 
         return render(
             request,
             "profile.html",
-            {
-                "profile": profile_data,
-                "match_profile": match_profile,
-                "msg": request.GET.get("msg"),
-                "species_options": SPECIES_OPTIONS,
-                "size_options": SIZE_OPTIONS,
-                "age_options": AGE_OPTIONS,
-            },
+            _build_profile_context(
+                account=account_data,
+                profile=current_profile,
+                liked_count=len(interests_result.get("data", {}).get("items", []) or []),
+                application_count=len(applications_result.get("data", {}).get("items", []) or []),
+                msg=request.GET.get("msg"),
+                error_message=None,
+            ),
         )
     except WooferAPIError as e:
         return _render_api_error(request, e)
@@ -1844,7 +2114,11 @@ def stories(request):
 
 
 def community(request):
-    return render(request, "community.html")
+    return _render_verified_hub(
+        request,
+        template_name="community.html",
+        hub_name="Community",
+    )
 
 
 def privacy(request):

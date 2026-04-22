@@ -22,6 +22,14 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
             "has_kids",
             "has_dogs",
             "has_cats",
+            "display_name",
+            "profile_headline",
+            "bio",
+            "hometown_label",
+            "has_fenced_yard",
+            "past_pets_summary",
+            "primary_caregiver_name",
+            "secondary_caregiver_name",
             "phone_number",
             "address_line_1",
             "address_line_2",
@@ -71,6 +79,27 @@ class AdopterProfileSerializer(serializers.ModelSerializer):
         return (value or "").strip()
 
     def validate_phone_number(self, value):
+        return (value or "").strip()
+
+    def validate_display_name(self, value):
+        return (value or "").strip()
+
+    def validate_profile_headline(self, value):
+        return (value or "").strip()
+
+    def validate_bio(self, value):
+        return (value or "").strip()
+
+    def validate_hometown_label(self, value):
+        return (value or "").strip()
+
+    def validate_past_pets_summary(self, value):
+        return (value or "").strip()
+
+    def validate_primary_caregiver_name(self, value):
+        return (value or "").strip()
+
+    def validate_secondary_caregiver_name(self, value):
         return (value or "").strip()
 
     def validate_address_line_1(self, value):

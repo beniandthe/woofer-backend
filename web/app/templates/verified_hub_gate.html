@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Woofer - {{ hub_name }}{% endblock %}
+
+{% block content %}
+    <section class="page-hero page-hero--center page-hero--narrow">
+        <h1 class="page-title">{{ headline }}</h1>
+        <p class="page-subtitle">{{ copy }}</p>
+        <div class="page-hero__actions">
+            <a class="button button-primary" href="/account/verification/">{{ cta_label }}</a>
+            <a class="button button-secondary" href="/profile/">Open profile</a>
+        </div>
+    </section>
+
+    <section class="panel panel--soft stack" style="max-width: min(760px, 100%); margin: 0 auto;">
+        <div class="account-status-row">
+            <div class="account-status-row__copy">
+                <h2 class="section-title">Woofer Verified</h2>
+                <p class="section-copy">The verified tier adds Stripe Identity and unlocks Woofer’s community spaces.</p>
+                {% if verified_meta %}
+                    <p class="status-text status-text--ready">{{ verified_meta }}</p>
+                {% endif %}
+            </div>
+            <span class="status-text {% if verified_status == 'Verified' %}status-text--ready{% elif verified_status == 'In Review' or verified_status == 'Payment Pending' or verified_status == 'Ready to verify' %}status-text--waiting{% endif %}">
+                {{ verified_status }}
+            </span>
+        </div>
+        <div class="notice notice--waiting">
+            <strong>Free applications stay separate.</strong> Your application-ready profile, rescue packet, likes, and handoff flow still work even before this social layer is unlocked.
+        </div>
+    </section>
+{% endblock %}

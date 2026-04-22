@@ -73,6 +73,14 @@ class ProfileEndpointTests(TestCase):
         self.assertFalse(data["has_kids"])
         self.assertFalse(data["has_dogs"])
         self.assertFalse(data["has_cats"])
+        self.assertEqual(data["display_name"], "")
+        self.assertEqual(data["profile_headline"], "")
+        self.assertEqual(data["bio"], "")
+        self.assertEqual(data["hometown_label"], "")
+        self.assertFalse(data["has_fenced_yard"])
+        self.assertEqual(data["past_pets_summary"], "")
+        self.assertEqual(data["primary_caregiver_name"], "")
+        self.assertEqual(data["secondary_caregiver_name"], "")
         self.assertEqual(data["phone_number"], "")
         self.assertEqual(data["address_line_1"], "")
         self.assertEqual(data["city"], "")
@@ -107,9 +115,17 @@ class ProfileEndpointTests(TestCase):
         self.client.get("/api/v1/profile")
 
         body = {
+            "display_name": "Amy + Otis",
+            "profile_headline": "A calm Los Angeles home for overlooked pets.",
+            "bio": "Remote worker with a soft spot for shy dogs.",
+            "hometown_label": "Los Angeles, CA",
             "home_type": "APARTMENT",
             "housing_status": "RENT",
             "has_cats": True,
+            "has_fenced_yard": True,
+            "past_pets_summary": "Raised with rescue dogs.",
+            "primary_caregiver_name": "Amy",
+            "secondary_caregiver_name": "Jordan",
             "phone_number": "206-555-0102",
             "address_line_1": "123 Main St",
             "city": "Seattle",
@@ -127,9 +143,17 @@ class ProfileEndpointTests(TestCase):
         self.assertTrue(payload["ok"])
 
         data = payload["data"]
+        self.assertEqual(data["display_name"], "Amy + Otis")
+        self.assertEqual(data["profile_headline"], "A calm Los Angeles home for overlooked pets.")
+        self.assertEqual(data["bio"], "Remote worker with a soft spot for shy dogs.")
+        self.assertEqual(data["hometown_label"], "Los Angeles, CA")
         self.assertEqual(data["home_type"], "APARTMENT")
         self.assertEqual(data["housing_status"], "RENT")
         self.assertTrue(data["has_cats"])
+        self.assertTrue(data["has_fenced_yard"])
+        self.assertEqual(data["past_pets_summary"], "Raised with rescue dogs.")
+        self.assertEqual(data["primary_caregiver_name"], "Amy")
+        self.assertEqual(data["secondary_caregiver_name"], "Jordan")
         self.assertEqual(data["phone_number"], "206-555-0102")
         self.assertEqual(data["address_line_1"], "123 Main St")
         self.assertEqual(data["city"], "Seattle")

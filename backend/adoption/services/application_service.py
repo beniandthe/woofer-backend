@@ -33,12 +33,22 @@ class ApplicationService:
         if existing_application is None:
             ApplicationLimitService.assert_can_submit_new_application(user, profile)
         profile_snapshot = {
+            "display_name": profile.display_name,
+            "profile_headline": profile.profile_headline,
+            "bio": profile.bio,
+            "hometown_label": profile.hometown_label,
             "home_type": profile.home_type,
+            "housing_status": profile.housing_status,
             "has_kids": profile.has_kids,
             "has_dogs": profile.has_dogs,
             "has_cats": profile.has_cats,
+            "has_fenced_yard": profile.has_fenced_yard,
             "activity_level": profile.activity_level,
             "experience_level": profile.experience_level,
+            "work_schedule": profile.work_schedule,
+            "primary_caregiver_name": profile.primary_caregiver_name,
+            "secondary_caregiver_name": profile.secondary_caregiver_name,
+            "past_pets_summary": profile.past_pets_summary,
             "preferences": profile.preferences or {},
             "home_postal_code": getattr(profile, "home_postal_code", "") or "",
         }

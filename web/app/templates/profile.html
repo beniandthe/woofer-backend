@@ -1,150 +1,267 @@
 {% extends "base.html" %}
 
-{% block title %}Woofer - Match Profile{% endblock %}
+{% block title %}Woofer - Profile{% endblock %}
 
 {% block content %}
     <section class="page-hero page-hero--center page-hero--narrow">
-        <h1 class="page-title">Match Profile</h1>
+        <h1 class="page-title">Your profile</h1>
         <p class="page-subtitle">
-            Shape the feed around the kind of companion, home setup, and travel radius that feel realistic for you.
+            The more human side of Woofer for future community threads, and the warmer story rescues can feel when your application lands.
         </p>
-        {% if match_profile.chips %}
-        <div class="metric-strip">
-            {% for chip in match_profile.chips %}
-            <span class="pill">{{ chip }}</span>
-            {% endfor %}
-        </div>
-        {% endif %}
     </section>
 
     {% if msg %}
-    <div class="notice"><strong>{{ msg|title }}</strong></div>
+    <div class="notice notice--success"><strong>{{ msg|title }}</strong></div>
+    {% endif %}
+    {% if error_message %}
+    <div class="notice notice--error"><strong>{{ error_message }}</strong></div>
     {% endif %}
 
-    <form method="post" class="stack">
+    <form method="post" class="profile-shell">
         {% csrf_token %}
 
-        <section class="panel panel--section stack">
-            <div>
-                <h2 class="section-title">Who are you hoping to meet?</h2>
-                <p class="section-copy">Pick the pet types you want prioritized in your feed.</p>
-            </div>
-            <div class="option-grid">
-                {% for option in species_options %}
-                <label class="option-card">
-                    <input type="checkbox"
-                           name="preferred_species"
-                           value="{{ option.value }}"
-                           {% if option.value in match_profile.selected_species %}checked{% endif %} />
-                    <strong>{{ option.label }}</strong>
-                </label>
-                {% endfor %}
-            </div>
-        </section>
+        <aside class="profile-preview stack">
+            <section class="panel stack">
+                <div class="profile-identity">
+                    <div class="profile-avatar" aria-hidden="true">{{ profile_summary.initials }}</div>
+                    <div class="stack stack--compact">
+                        <h2 class="section-title">{{ profile_summary.display_name }}</h2>
+                        <p class="lead-copy profile-headline">{{ profile_summary.headline }}</p>
+                        {% if profile_summary.meta_line %}
+                        <p class="meta-line">{{ profile_summary.meta_line }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+                <p class="section-copy">{{ profile_summary.bio }}</p>
+                <div class="profile-stat-grid">
+                    {% for stat in profile_summary.stats %}
+                    <div class="profile-stat">
+                        <span class="profile-stat__value">{{ stat.value }}</span>
+                        <span class="profile-stat__label">{{ stat.label }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
 
-        <section class="panel panel--section stack">
-            <div>
-                <h2 class="section-title">What size feels right?</h2>
-                <p class="section-copy">This helps Woofer steer you toward homes and routines that match reality better.</p>
-            </div>
-            <div class="option-grid">
-                {% for option in size_options %}
-                <label class="option-card">
-                    <input type="checkbox"
-                           name="preferred_sizes"
-                           value="{{ option.value }}"
-                           {% if option.value in match_profile.selected_sizes %}checked{% endif %} />
-                    <strong>{{ option.label }}</strong>
-                </label>
-                {% endfor %}
-            </div>
-        </section>
+            <section class="panel panel--section stack">
+                <div>
+                    <h2 class="section-title section-title--compact">What rescues will feel</h2>
+                    <p class="section-copy">A calmer snapshot of the context Woofer can carry into your handoff packet.</p>
+                </div>
+                <ul class="detail-bullets detail-bullets--compact">
+                    {% for fact in profile_preview_facts %}
+                    <li>{{ fact }}</li>
+                    {% endfor %}
+                </ul>
+            </section>
 
-        <section class="panel panel--section stack">
-            <div>
-                <h2 class="section-title">Age preferences</h2>
-                <p class="section-copy">Use this to bias the feed, not to create hard walls.</p>
-            </div>
-            <div class="option-grid">
-                {% for option in age_options %}
-                <label class="option-card">
-                    <input type="checkbox"
-                           name="preferred_age_groups"
-                           value="{{ option.value }}"
-                           {% if option.value in match_profile.selected_age_groups %}checked{% endif %} />
-                    <strong>{{ option.label }}</strong>
-                </label>
-                {% endfor %}
-            </div>
-        </section>
+            <section class="panel panel--section stack">
+                <div>
+                    <h2 class="section-title section-title--compact">Match focus</h2>
+                    <p class="section-copy">{{ match_profile.summary_line }}</p>
+                </div>
+                <p class="meta-line">
+                    Legal details, address, verification, and application pacing still live in
+                    <a href="/account/">Account</a>.
+                </p>
+            </section>
+        </aside>
 
-        <section class="panel panel--section stack">
-            <div>
-                <h2 class="section-title">Your household</h2>
-                <p class="section-copy">This helps with fit guidance, especially around space, activity, and other animals.</p>
+        <div class="profile-form stack">
+            <section class="panel panel--section stack">
+                <div>
+                    <h2 class="section-title">Profile basics</h2>
+                    <p class="section-copy">This is the identity layer that can later power community replies, forum threads, and rescue packet tone.</p>
+                </div>
+                <div class="field-grid">
+                    <label>
+                        Display name
+                        <input type="text" name="display_name" maxlength="80" value="{{ profile.display_name|default:'' }}" />
+                    </label>
+                    <label>
+                        Hometown
+                        <input type="text" name="hometown_label" maxlength="120" value="{{ profile.hometown_label|default:'' }}" />
+                    </label>
+                    <label class="field-grid__wide">
+                        Headline
+                        <input type="text" name="profile_headline" maxlength="140" value="{{ profile.profile_headline|default:'' }}" />
+                    </label>
+                    <label class="field-grid__wide">
+                        About you
+                        <textarea name="bio" rows="4">{{ profile.bio|default:'' }}</textarea>
+                    </label>
+                </div>
+            </section>
+
+            <section class="panel panel--section stack">
+                <div>
+                    <h2 class="section-title">Home and care</h2>
+                    <p class="section-copy">Keep the real-life setup current so Woofer can speak to both fit and follow-through.</p>
+                </div>
+                <div class="field-grid">
+                    <label>
+                        Home type
+                        <select name="home_type">
+                            <option value="APARTMENT" {% if profile.home_type == "APARTMENT" %}selected{% endif %}>Apartment</option>
+                            <option value="HOUSE" {% if profile.home_type == "HOUSE" %}selected{% endif %}>House</option>
+                            <option value="OTHER" {% if profile.home_type == "OTHER" %}selected{% endif %}>Other</option>
+                        </select>
+                    </label>
+                    <label>
+                        Housing status
+                        <select name="housing_status">
+                            {% for option in housing_status_options %}
+                            <option value="{{ option.value }}" {% if profile.housing_status == option.value %}selected{% endif %}>{{ option.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>
+                        Work schedule
+                        <select name="work_schedule">
+                            {% for option in work_schedule_options %}
+                            <option value="{{ option.value }}" {% if profile.work_schedule == option.value %}selected{% endif %}>{{ option.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>
+                        Activity level
+                        <select name="activity_level">
+                            <option value="LOW" {% if profile.activity_level == "LOW" %}selected{% endif %}>Low</option>
+                            <option value="MED" {% if profile.activity_level == "MED" %}selected{% endif %}>Medium</option>
+                            <option value="HIGH" {% if profile.activity_level == "HIGH" %}selected{% endif %}>High</option>
+                        </select>
+                    </label>
+                    <label>
+                        Experience level
+                        <select name="experience_level">
+                            <option value="NEW" {% if profile.experience_level == "NEW" %}selected{% endif %}>New</option>
+                            <option value="SOME" {% if profile.experience_level == "SOME" %}selected{% endif %}>Some</option>
+                            <option value="EXPERIENCED" {% if profile.experience_level == "EXPERIENCED" %}selected{% endif %}>Experienced</option>
+                        </select>
+                    </label>
+                    <label>
+                        Primary caregiver
+                        <input type="text" name="primary_caregiver_name" maxlength="120" value="{{ profile.primary_caregiver_name|default:'' }}" />
+                    </label>
+                    <label>
+                        Secondary caregiver
+                        <input type="text" name="secondary_caregiver_name" maxlength="120" value="{{ profile.secondary_caregiver_name|default:'' }}" />
+                    </label>
+                    <label class="field-grid__wide">
+                        Past pets and care experience
+                        <textarea name="past_pets_summary" rows="4">{{ profile.past_pets_summary|default:'' }}</textarea>
+                    </label>
+                </div>
+                <div class="choice-chips">
+                    <label class="checkbox-row checkbox-row--quiet">
+                        <input type="checkbox" name="has_fenced_yard" {% if profile.has_fenced_yard %}checked{% endif %} />
+                        Fenced yard
+                    </label>
+                </div>
+            </section>
+
+            <section class="panel panel--section stack">
+                <div>
+                    <h2 class="section-title">Household snapshot</h2>
+                    <p class="section-copy">These details quietly shape fit guidance and give rescues more honest context.</p>
+                </div>
+                <div class="choice-chips">
+                    <label class="checkbox-row checkbox-row--quiet">
+                        <input type="checkbox" name="has_kids" {% if profile.has_kids %}checked{% endif %} />
+                        Children in the home
+                    </label>
+                    <label class="checkbox-row checkbox-row--quiet">
+                        <input type="checkbox" name="has_dogs" {% if profile.has_dogs %}checked{% endif %} />
+                        Dogs in the home
+                    </label>
+                    <label class="checkbox-row checkbox-row--quiet">
+                        <input type="checkbox" name="has_cats" {% if profile.has_cats %}checked{% endif %} />
+                        Cats in the home
+                    </label>
+                    <label class="checkbox-row checkbox-row--quiet">
+                        <input type="checkbox" name="open_to_foster" {% if match_profile.open_to_foster %}checked{% endif %} />
+                        Open to fostering
+                    </label>
+                </div>
+            </section>
+
+            <section class="panel panel--section stack">
+                <div>
+                    <h2 class="section-title">Match preferences</h2>
+                    <p class="section-copy">Keep these realistic. They guide your feed, not hard-wall it.</p>
+                </div>
+
+                <div class="stack stack--compact">
+                    <strong>Preferred species</strong>
+                    <div class="choice-chips">
+                        {% for option in species_options %}
+                        <label class="checkbox-row checkbox-row--quiet">
+                            <input type="checkbox"
+                                   name="preferred_species"
+                                   value="{{ option.value }}"
+                                   {% if option.value in match_profile.selected_species %}checked{% endif %} />
+                            {{ option.label }}
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="stack stack--compact">
+                    <strong>Preferred size</strong>
+                    <div class="choice-chips">
+                        {% for option in size_options %}
+                        <label class="checkbox-row checkbox-row--quiet">
+                            <input type="checkbox"
+                                   name="preferred_sizes"
+                                   value="{{ option.value }}"
+                                   {% if option.value in match_profile.selected_sizes %}checked{% endif %} />
+                            {{ option.label }}
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="stack stack--compact">
+                    <strong>Preferred age</strong>
+                    <div class="choice-chips">
+                        {% for option in age_options %}
+                        <label class="checkbox-row checkbox-row--quiet">
+                            <input type="checkbox"
+                                   name="preferred_age_groups"
+                                   value="{{ option.value }}"
+                                   {% if option.value in match_profile.selected_age_groups %}checked{% endif %} />
+                            {{ option.label }}
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel panel--section stack">
+                <div>
+                    <h2 class="section-title">Distance and location</h2>
+                    <p class="section-copy">Nearby mode and realistic travel work best once these are filled in.</p>
+                </div>
+                <div class="field-grid">
+                    <label>
+                        Home ZIP / Postal code
+                        <input type="text" name="home_postal_code" value="{{ profile.home_postal_code|default:'' }}" />
+                    </label>
+                    <label>
+                        Max distance (miles)
+                        <input type="number"
+                               name="max_distance_miles"
+                               min="1"
+                               max="1000"
+                               value="{{ match_profile.max_distance_miles|default:'' }}" />
+                    </label>
+                </div>
+            </section>
+
+            <div class="toolbar form-footer">
+                <p class="section-copy">Save this whenever it changes. Woofer uses it for both feed tone and future community identity.</p>
+                <button type="submit">Save profile</button>
             </div>
-
-            <div class="field-grid">
-                <label>
-                    Home type
-                    <select name="home_type">
-                        <option value="APARTMENT" {% if profile.home_type == "APARTMENT" %}selected{% endif %}>Apartment</option>
-                        <option value="HOUSE" {% if profile.home_type == "HOUSE" %}selected{% endif %}>House</option>
-                        <option value="OTHER" {% if profile.home_type == "OTHER" %}selected{% endif %}>Other</option>
-                    </select>
-                </label>
-
-                <label>
-                    Activity level
-                    <select name="activity_level">
-                        <option value="LOW" {% if profile.activity_level == "LOW" %}selected{% endif %}>Low</option>
-                        <option value="MED" {% if profile.activity_level == "MED" %}selected{% endif %}>Medium</option>
-                        <option value="HIGH" {% if profile.activity_level == "HIGH" %}selected{% endif %}>High</option>
-                    </select>
-                </label>
-
-                <label>
-                    Experience level
-                    <select name="experience_level">
-                        <option value="NEW" {% if profile.experience_level == "NEW" %}selected{% endif %}>New</option>
-                        <option value="SOME" {% if profile.experience_level == "SOME" %}selected{% endif %}>Some</option>
-                        <option value="EXPERIENCED" {% if profile.experience_level == "EXPERIENCED" %}selected{% endif %}>Experienced</option>
-                    </select>
-                </label>
-            </div>
-
-            <div class="option-grid">
-                <label class="option-card"><input type="checkbox" name="has_kids" {% if profile.has_kids %}checked{% endif %}> <strong>Has kids at home</strong></label>
-                <label class="option-card"><input type="checkbox" name="has_dogs" {% if profile.has_dogs %}checked{% endif %}> <strong>Has dogs at home</strong></label>
-                <label class="option-card"><input type="checkbox" name="has_cats" {% if profile.has_cats %}checked{% endif %}> <strong>Has cats at home</strong></label>
-                <label class="option-card"><input type="checkbox" name="open_to_foster" {% if match_profile.open_to_foster %}checked{% endif %}> <strong>Open to fostering</strong></label>
-            </div>
-        </section>
-
-        <section class="panel panel--section stack">
-            <div>
-                <h2 class="section-title">Distance and location</h2>
-                <p class="section-copy">Nearby mode and realistic travel filters work best once this is filled in.</p>
-            </div>
-            <div class="field-grid">
-                <label>
-                    Home ZIP / Postal Code
-                    <input type="text" name="home_postal_code" value="{{ profile.home_postal_code|default:'' }}" />
-                </label>
-                <label>
-                    Max distance (miles)
-                    <input type="number"
-                           name="max_distance_miles"
-                           min="1"
-                           max="1000"
-                           value="{{ match_profile.max_distance_miles|default:'' }}" />
-                </label>
-            </div>
-        </section>
-
-        <div class="toolbar form-footer">
-            <p class="section-copy">Save this any time. Your feed will update around these preferences.</p>
-            <button type="submit">Save match profile</button>
         </div>
     </form>
 {% endblock %}
